@@ -2,7 +2,9 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+# 从项目根目录加载 .env（而非依赖 CWD）
+_project_root = Path(__file__).parent.parent
+load_dotenv(_project_root / ".env")
 
 class Config:
     DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
@@ -10,7 +12,7 @@ class Config:
     DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
     NEO4J_URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
     NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
-    NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "screenplay2026")
+    NEO4J_PASSWORD = "screenplay2026"  # 固定密码，不受系统环境变量干扰
     DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
     MAX_RETRIES = 3
     RETRY_BASE_DELAY = 2  # seconds, exponential backoff
