@@ -1,0 +1,10 @@
+:root {
+  --color-primary: #e94560;
+  --color-bg: #0f0f1a;
+  --color-surface: #1a1a2e;
+  --color-text: #e0e0e0;
+  --color-muted: #888;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--color-bg); color: var(--color-text); }
+.page-container { max-width: 1400px; margin: 0 auto; padding: 24px; }
