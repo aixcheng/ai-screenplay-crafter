@@ -25,6 +25,16 @@ class Orchestrator:
             save_phase_output(task_id, "phase1", phase1_output)
             update_status(task_id, TaskStatus.PHASE1_DONE)
 
+            # 构建知识图谱
+            try:
+                from backend.kg.builder import KnowledgeGraphBuilder
+                kg = KnowledgeGraphBuilder()
+                kg.build(phase1_output)
+                kg.close()
+                print(f"[KG] Built: {kg} nodes")  # 日志
+            except Exception as e:
+                print(f"[KG] Build failed: {e}")  # 日志
+
             # Phase 2: 生成层
             update_status(task_id, TaskStatus.PHASE2_RUNNING)
             phase2_output = self._run_phase2(phase1_output, title="未命名改编")
