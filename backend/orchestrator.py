@@ -25,12 +25,16 @@ class Orchestrator:
             save_phase_output(task_id, "phase1", phase1_output)
             update_status(task_id, TaskStatus.PHASE1_DONE)
 
-            # Phase 2: 生成层 — TODO PR3
+            # Phase 2: 生成层
             update_status(task_id, TaskStatus.PHASE2_RUNNING)
+            phase2_output = self._run_phase2(phase1_output, title="未命名改编")
+            save_phase_output(task_id, "phase2", phase2_output)
             update_status(task_id, TaskStatus.PHASE2_DONE)
 
-            # Phase 3: 校验层 — TODO PR4
+            # Phase 3: 校验层
             update_status(task_id, TaskStatus.PHASE3_RUNNING)
+            # TODO PR4: phase3_output = self._run_phase3(phase2_output)
+            # save_phase_output(task_id, "phase3", phase3_output)
             update_status(task_id, TaskStatus.COMPLETED)
 
         except Exception as e:
@@ -68,4 +72,22 @@ class Orchestrator:
             "themes": arcs_result.get("themes", []),
             "motifs": arcs_result.get("motifs", []),
             "internal_monologues": arcs_result.get("internal_monologues", []),
+        }
+
+    def _run_phase2(self, phase1_output: dict, title: str = "") -> dict:
+        """Phase 2: 剧本生成 + 空间调度"""
+        from backend.agents.screenplay_generator import ScreenplayGenerator
+        from backend.agents.staging_engine import StagingEngine
+
+        # Agent ④: 生成 YAML 剧本
+        generator = ScreenplayGenerator()
+        screenplay_yaml = generator.generate(phase1_output, title)
+
+        # Agent ⑤: 注入空间调度
+        staging = StagingEngine()
+        staged_yaml = staging.inject_staging(screenplay_yaml)
+
+        return {
+            "screenplay_yaml": staged_yaml,
+            "raw_yaml": screenplay_yaml,  # 保留初稿供对比
         }
