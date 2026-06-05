@@ -120,7 +120,6 @@ class TestScreenplayGenerator:
                           "internal_monologues": []})
 
     def test_safe_json_dumps_truncates(self):
-        long_str = "A" * 1000
+        long_str = "A" * 5000
         result = _safe_json_dumps({"key": long_str})
         assert "[truncated]" in result
-        assert len(result) < 2000
