@@ -33,8 +33,8 @@ class Orchestrator:
 
             # Phase 3: 校验层
             update_status(task_id, TaskStatus.PHASE3_RUNNING)
-            # TODO PR4: phase3_output = self._run_phase3(phase2_output)
-            # save_phase_output(task_id, "phase3", phase3_output)
+            phase3_output = self._run_phase3(phase2_output.get("screenplay_yaml", ""), phase1_output)
+            save_phase_output(task_id, "phase3", phase3_output)
             update_status(task_id, TaskStatus.COMPLETED)
 
         except Exception as e:
@@ -91,3 +91,9 @@ class Orchestrator:
             "screenplay_yaml": staged_yaml,
             "raw_yaml": screenplay_yaml,  # 保留初稿供对比
         }
+
+    def _run_phase3(self, screenplay_yaml: str, phase1_output: dict = None) -> dict:
+        """Phase 3: 终审校验"""
+        from backend.agents.quality_reviewer import QualityReviewer
+        reviewer = QualityReviewer()
+        return reviewer.review_with_kg(screenplay_yaml, phase1_output)
