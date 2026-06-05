@@ -9,6 +9,7 @@ export const useTaskStore = defineStore("task", {
     phase1Output: null,
     phase2Output: null,
     phase3Output: null,
+    screenplayYaml: null,
     error: null,
   }),
   actions: {
@@ -29,6 +30,12 @@ export const useTaskStore = defineStore("task", {
       if (data.phase2_output) this.phase2Output = data.phase2_output;
       if (data.phase3_output) this.phase3Output = data.phase3_output;
       return data.status;
+    },
+    async loadScreenplay() {
+      if (!this.taskId) return;
+      const { data } = await axios.get(`/api/screenplay/${this.taskId}`);
+      this.screenplayYaml = data.screenplay_yaml || data;
+      return this.screenplayYaml;
     },
   },
 });
