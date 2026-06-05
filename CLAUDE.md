@@ -9,6 +9,59 @@
 - 可交互的人物关系知识图谱（Neo4j）
 - 5 维度自动化质量评估报告
 
+## ⚠️ PR 提交规范（比赛要求，必须严格遵守）
+
+**1. 基于 PR 添加新功能。** 所有代码变更必须通过 Pull Request 提交，禁止直接推送到 master。
+
+**2. 每个 PR 只做一件事。** 一个 PR = 一个独立功能。粒度尽可能小，大功能必须拆分为多个独立 PR 分步提交。
+
+**3. PR 标题与描述格式（缺一不可）：**
+
+```
+标题: feat: <一句话说明本PR新增/修改了什么>
+
+## 功能描述
+<说明该功能的作用与使用方式>
+
+## 实现思路
+<简要说明技术选型或核心实现逻辑>
+
+## 测试方式
+<如何验证该功能正常运行，附测试命令和预期结果>
+
+## 测试结果
+<粘贴实际测试输出>
+```
+
+**4. 合并后 master 必须可运行。** 每次 PR 合并前，必须在分支上执行全量测试，确认全部通过后才能合并。评委在任意时间查看 master 应能复现演示效果。
+
+**5. 工作流程：**
+```bash
+# 1. 从 master 创建功能分支
+git checkout master && git pull
+git checkout -b feat/<功能名>
+
+# 2. 开发 + 测试
+python -m pytest tests/ -v  # 必须全部通过
+
+# 3. 提交并推送分支
+git add <files>
+git commit -m "feat: <简短描述>"
+git push origin feat/<功能名>
+
+# 4. 通过 gh CLI 创建 PR（标题+描述严格按模板）
+gh pr create --title "feat: <一句话描述>" --body "<完整PR描述>"
+
+# 5. 审查通过后合并到 master
+gh pr merge <PR号> --merge
+
+# 6. 验证 master 可运行
+git checkout master && git pull
+python -m pytest tests/ -v  # 确认全部通过
+```
+
+---
+
 ## 技术栈
 
 | 层 | 技术 |
