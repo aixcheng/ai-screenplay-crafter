@@ -8,3 +8,5 @@ task_*/
 data/
 *.txt
 data/test_output/
+data/test_output/
+scripts/debug_*.py
