@@ -6,3 +6,5 @@ dist/
 .superpowers/
 task_*/
 data/
+*.txt
+data/test_output/
