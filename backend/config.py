@@ -1,0 +1,19 @@
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+
+class Config:
+    DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
+    DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+    DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+    NEO4J_URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+    NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
+    NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "screenplay2026")
+    DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
+    MAX_RETRIES = 3
+    RETRY_BASE_DELAY = 2  # seconds, exponential backoff
+    LLM_TEMPERATURE_ANALYSIS = 0.3   # Phase 1: low creativity, high precision
+    LLM_TEMPERATURE_GENERATION = 0.7 # Phase 2: moderate creativity
+    LLM_TEMPERATURE_REVIEW = 0.2     # Phase 3: low creativity, high consistency
