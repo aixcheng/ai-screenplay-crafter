@@ -20,7 +20,14 @@ def analyze():
 
     chapter_count = data.get("chapter_count", 3)
     title = data.get("title", "未命名改编")
+
     task = create_task(title, chapter_count)
+
+    # 异步启动 Pipeline
+    from backend.orchestrator import Orchestrator
+    orch = Orchestrator()
+    orch.run_async(task["id"], data["content"])
+
     return jsonify(task), 201
 
 

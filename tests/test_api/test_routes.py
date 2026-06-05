@@ -1,5 +1,6 @@
 """API 端点集成测试"""
 import pytest
+from unittest.mock import patch
 from backend.app import create_app
 
 
@@ -18,7 +19,8 @@ class TestAPIRoutes:
         assert resp.status_code == 200
         assert resp.get_json()["status"] == "ok"
 
-    def test_analyze_creates_task(self, client):
+    @patch("backend.orchestrator.Orchestrator")
+    def test_analyze_creates_task(self, mock_orch, client):
         resp = client.post("/api/analyze", json={
             "title": "测试小说",
             "content": "第一章内容...\n\n第二章内容...\n\n第三章内容...",
@@ -37,7 +39,8 @@ class TestAPIRoutes:
         resp = client.post("/api/analyze", json={})
         assert resp.status_code == 400
 
-    def test_status_returns_task(self, client):
+    @patch("backend.orchestrator.Orchestrator")
+    def test_status_returns_task(self, mock_orch, client):
         create_resp = client.post("/api/analyze", json={"title": "测试", "content": "正文内容..."})
         task_id = create_resp.get_json()["id"]
         resp = client.get(f"/api/status/{task_id}")
@@ -48,7 +51,8 @@ class TestAPIRoutes:
         resp = client.get("/api/status/nonexistent")
         assert resp.status_code == 404
 
-    def test_screenplay_blocked_when_not_completed(self, client):
+    @patch("backend.orchestrator.Orchestrator")
+    def test_screenplay_blocked_when_not_completed(self, mock_orch, client):
         create_resp = client.post("/api/analyze", json={"title": "测试", "content": "正文..."})
         task_id = create_resp.get_json()["id"]
         resp = client.get(f"/api/screenplay/{task_id}")
