@@ -97,8 +97,7 @@ class TestStagingEngine:
         description: test
         stakes: test
 """
-
         import pytest
         engine = StagingEngine()
-        with pytest.raises(ValueError, match="缺少 staging 字段"):
+        with pytest.raises(ValueError, match="空间调度"):
             engine.inject_staging("input")
