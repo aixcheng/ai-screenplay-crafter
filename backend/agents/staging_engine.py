@@ -45,27 +45,57 @@ class StagingEngine(AgentBase):
             + screenplay_yaml[:15000]
             + "\n```\n\n"
             + "请为每个 scene 注入 staging 字段。输出完整的、注入 staging 后的 YAML。"
+            + "\n重要：不要用 ``` 包裹输出，直接输出纯 YAML。"
         )
         raw = self.call(STAGING_ENGINE_PROMPT, prompt)
+        raw = self._clean_yaml(raw)
+
+        # 尝试解析 + 重试
+        for attempt in range(3):
+            try:
+                parsed = yaml.safe_load(raw)
+                if parsed and self._has_staging(parsed):
+                    return raw
+                if attempt < 2:
+                    raw = self._retry(raw, "输出缺少 staging 字段")
+            except yaml.YAMLError as e:
+                if attempt < 2:
+                    raw = self._retry(raw, f"YAML 格式错误: {e}")
+                else:
+                    raise ValueError(f"空间调度 YAML 解析失败（已重试3次）: {e}")
+
+        raise ValueError("空间调度失败：无法生成有效的 staging 字段")
+
+    def _clean_yaml(self, raw: str) -> str:
+        """彻底清理 YAML 中的 markdown 包裹和反引号"""
         raw = raw.strip()
-        if raw.startswith("```"):
-            lines = raw.split("\n")
-            raw = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:])
+        # 移除开头的 ```yaml 或 ```
+        while raw.startswith("```"):
+            first_newline = raw.find("\n")
+            if first_newline > 0:
+                raw = raw[first_newline + 1:]
+            else:
+                raw = raw[3:]
+            raw = raw.strip()
+        # 移除结尾的 ```
+        while raw.endswith("```"):
+            raw = raw[:-3].strip()
+        return raw
 
-        # 验证 YAML 可解析
-        parsed = yaml.safe_load(raw)
-        if not parsed:
-            raise ValueError("空间调度输出无法解析为 YAML")
-
-        # 验证至少有一个 staging 字段被注入
-        has_staging = False
+    def _has_staging(self, parsed: dict) -> bool:
+        """检查是否至少有一个场景包含 staging"""
         for act in parsed.get("play", {}).get("acts", []):
             for scene in act.get("scenes", []):
-                if "staging" in scene and scene["staging"]:
-                    has_staging = True
-                    break
+                if scene.get("staging"):
+                    return True
+        return False
 
-        if not has_staging:
-            raise ValueError("空间调度输出缺少 staging 字段")
-
-        return raw
+    def _retry(self, prev_raw: str, error_msg: str) -> str:
+        """带错误信息重试"""
+        fix_prompt = (
+            f"之前的 YAML 输出有问题：{error_msg}\n\n"
+            f"请修正后重新输出完整的剧本 YAML（含 staging 字段）。"
+            f"\n不要用 ``` 包裹，直接输出纯 YAML。"
+        )
+        raw = self.call(STAGING_ENGINE_PROMPT, fix_prompt)
+        return self._clean_yaml(raw)
