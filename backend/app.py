@@ -4,6 +4,7 @@ from flask_cors import CORS
 from backend.config import Config
 from backend.models.task import init_db
 from backend.api.routes import api_bp
+from backend.api.auth_routes import auth_bp
 
 
 def create_app() -> Flask:
@@ -15,6 +16,7 @@ def create_app() -> Flask:
         init_db()
 
     app.register_blueprint(api_bp, url_prefix="/api")
+    app.register_blueprint(auth_bp, url_prefix="/api")
     return app
 
 

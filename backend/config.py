@@ -20,3 +20,4 @@ class Config:
     LLM_TEMPERATURE_GENERATION = 0.7 # Phase 2: moderate creativity
     LLM_TEMPERATURE_REVIEW = 0.2     # Phase 3: low creativity, high consistency
     BATCH_MAX_CHARS = 20000  # 每批最大字符数，可按模型 context 大小调节
+    JWT_SECRET = os.getenv("JWT_SECRET", "screenplay-crafter-jwt-secret-key-2026-production")
