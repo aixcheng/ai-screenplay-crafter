@@ -145,6 +145,9 @@
 
       <!-- 操作按钮 -->
       <div class="batch-actions" style="margin-top: 24px; display: flex; gap: 12px; justify-content: center">
+        <el-button @click="handleSave" :loading="saving" :disabled="saving">
+          💾 保存
+        </el-button>
         <el-button type="warning" @click="handleRegenerate" :loading="regenerating">
           重新生成本批
         </el-button>
@@ -315,6 +318,21 @@ async function handleRegenerate() {
     ElMessage.error("重新生成失败: " + (e.response?.data?.error || e.message));
   } finally {
     regenerating.value = false;
+  }
+}
+
+async function handleSave() {
+  for (const scene of currentBatchScenes.value) {
+    if (scene._timeline) rebuildTimeline(scene);
+  }
+  saving.value = true;
+  try {
+    await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
+    ElMessage.success("已保存");
+  } catch (e) {
+    ElMessage.error("保存失败: " + (e.response?.data?.error || e.message));
+  } finally {
+    saving.value = false;
   }
 }
 
