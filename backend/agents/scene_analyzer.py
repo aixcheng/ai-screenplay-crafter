@@ -17,6 +17,12 @@ SCENE_ANALYZER_PROMPT = """你是一位专业的剧本分析师。将小说文�
 - **narration_to_adapt**: 需要被改编为对话的叙述 [{description: "简述", suggested_speakers: ["角色A", "角色B"]}]
 - **original_text**: 该场景对应的完整小说原文段落（按自然场景边界摘取，不设字数上限，保留所有对话和叙述细节）
 - **dramatic_beat**: 该场景的戏剧节拍分析 {want: "角色想要什么", obstacle: "遇到什么障碍", action: "为此做了什么", reaction: "对方/环境如何反应"}
+- **scene_arc**: 场景内冲突弧线 {opening_tension: "开场紧张度描述", escalation: "冲突如何升级", climax: "顶点时刻", release: "如何收束"}
+
+  重场戏(cinematic_weight≥0.7)必须4个节拍齐全；发展戏可合并climax+release；过场戏可省略
+- **implicit_dialogue_opportunities**: 原文中一句话带过但暗含对话空间的互动，每项含 {moment: "原文简述", who: ["角色A", "角色B"], what_could_be_said: "可能展开的对话方向", why_not_explicit: "原文为何省略（如：通过叙述转述了）"}
+
+  例如: "大姑夫说我是扫把星"→原文用叙述转述，但实际对话场景中有寒暄/借钱/争执/塞钱的完整互动链
 
 子情节注册：
 - id: "sub_001"
