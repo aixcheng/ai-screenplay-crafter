@@ -26,6 +26,18 @@ SCREENPLAY_BATCH_PROMPT = """你是一位职业编剧，擅长将小说改编为
 - 台词包含：要求/拒绝/试探/威胁/恳求/嘲讽/回避
 - 禁止解释性台词和信息播报
 
+### 规则 3.5: 利用场景冲突弧线(scene_arc)
+每场戏按照 tension→escalation→climax→release 四节拍展开：
+- 对话从低紧张度开始，逐步升级到顶点，然后收束
+- 同一对角色至少2个回合的深入互动（A→B→A才算互动）
+- 每个节拍至少对应1组对话或1个关键动作
+
+### 规则 3.6: 显化暗线对话(implicit_dialogue_opportunities)
+原文中用叙述转述的对话空间，必须展开为真实对话：
+- "大姑夫说我是扫把星"→ 写出完整的借钱/争执/塞钱对话链
+- 标注了对话机会的地方，至少写3组对话覆盖该互动
+- 展开时保持角色性格一致，不添加原文没有的剧情转折
+
 ### 规则 4: 台词口语化
 - 短句为主，每句≤25字
 - 用口语词（"啥""咋""吧""啊""嘛"等）
@@ -196,6 +208,14 @@ def _format_scene_input(scene: dict) -> str:
 行动: {beat.get('action', '')}
 反应: {beat.get('reaction', '')}
 </dramatic_beat>
+
+<scene_arc>
+{_format_scene_arc(scene.get('scene_arc', {}))}
+</scene_arc>
+
+<implicit_dialogue_opportunities>
+{_format_implicit_opps(scene.get('implicit_dialogue_opportunities', []))}
+</implicit_dialogue_opportunities>
 """
 
 
@@ -226,3 +246,30 @@ def _format_user_edits(edits: dict) -> str:
         "以下为用户对上一版结果的修改，请基于这些修改优化生成：\n"
         f"```\n{edits}\n```\n"
     )
+
+
+def _format_scene_arc(arc: dict) -> str:
+    """格式化场景冲突弧线"""
+    if not arc:
+        return "（无冲突弧线标注）"
+    return (
+        f"开场紧张度: {arc.get('opening_tension', '')}\n"
+        f"冲突升级: {arc.get('escalation', '')}\n"
+        f"顶点时刻: {arc.get('climax', '')}\n"
+        f"收束方式: {arc.get('release', '')}"
+    )
+
+
+def _format_implicit_opps(opps: list) -> str:
+    """格式化暗线对话机会"""
+    if not opps:
+        return "（无暗线对话机会标注）"
+    lines = []
+    for i, opp in enumerate(opps, 1):
+        who = "、".join(opp.get("who", []))
+        lines.append(
+            f"{i}. {opp.get('moment', '')}\n"
+            f"   对话方向: {opp.get('what_could_be_said', '')}\n"
+            f"   涉及角色: {who}"
+        )
+    return "\n".join(lines)

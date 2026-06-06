@@ -62,7 +62,7 @@ class Orchestrator:
             update_status(task_id, TaskStatus.FAILED, error=str(e))
 
     def _generate_batch(self, task_id, batch_idx, batches, phase1_output):
-        """生成指定批次，完成后设为 awaiting_review 并暂停"""
+        """生成指定批次，含密度校验自动重试"""
         task = get_task(task_id)
         batch_data = task.get("batch_data") or {}
         prev_batch_state = batch_data.get("prev_batch_state", {})
@@ -72,7 +72,39 @@ class Orchestrator:
         batch_data["batch_statuses"][batch_idx] = "running"
         save_batch_data(task_id, batch_data)
 
-        result = self._run_batch(batches[batch_idx], phase1_output, prev_batch_state)
+        max_retries = 2
+        result = None
+        density_feedback = ""
+
+        for attempt in range(max_retries + 1):
+            result = self._run_batch(
+                batches[batch_idx], phase1_output, prev_batch_state,
+                user_edits={"density_feedback": density_feedback} if density_feedback else None,
+            )
+
+            # 密度校验（纯规则，不调用 LLM）
+            scenes = result.get("scenes", [])
+            if not scenes:
+                break
+
+            from backend.utils.density_checker import check_batch_density
+            density = check_batch_density(scenes)
+
+            if density["pass"] or attempt >= max_retries:
+                break
+
+            # 构建重试反馈
+            low_ids = [s["scene_id"] for s in density.get("low_density_scenes", [])]
+            all_issues = []
+            for d in density.get("details", []):
+                for issue in d.get("issues", []):
+                    all_issues.append(f"[{d['scene_id']}] {issue['detail']}")
+            density_feedback = (
+                f"密度校验未通过（均分{density['average_score']}/10）。"
+                f"低密度场景: {', '.join(low_ids)}。\n"
+                f"具体问题:\n" + "\n".join(all_issues[:5]) +
+                "\n请增加对话内容和动作描述，确保每场戏足够饱满。"
+            )
 
         batch_data["batch_results"][batch_idx] = result
         batch_data["batch_statuses"][batch_idx] = "awaiting_review"
