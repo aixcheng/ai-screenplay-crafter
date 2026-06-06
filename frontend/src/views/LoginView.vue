@@ -1,7 +1,10 @@
 <template>
   <div class="login-page">
     <div class="login-card">
-      <h2 class="login-title">AI 剧本制作家</h2>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px">
+        <h2 class="login-title" style="margin: 0">AI 剧本制作家</h2>
+        <el-button text size="small" @click="router.push('/')" style="color: #888">✕ 返回首页</el-button>
+      </div>
 
       <el-tabs v-model="activeTab" class="login-tabs">
         <el-tab-pane label="登录" name="login" />
@@ -10,7 +13,7 @@
 
       <el-form @submit.prevent="handleSubmit" class="login-form">
         <el-form-item>
-          <el-input v-model="username" placeholder="用户名" size="large" prefix-icon="User" />
+          <el-input v-model="username" placeholder="用户名" size="large" />
         </el-form-item>
         <el-form-item>
           <el-input v-model="password" type="password" placeholder="密码" size="large" show-password />
@@ -84,8 +87,7 @@ async function handleSubmit() {
 <style scoped>
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f0f1a; }
 .login-card { width: 400px; padding: 40px; background: #1a1a2e; border-radius: 12px; border: 1px solid #2a2a3e; }
-.login-title { text-align: center; font-size: 24px; margin-bottom: 24px; color: #fff; }
-.login-tabs { margin-bottom: 24px; }
-.login-form { margin-top: 8px; }
+.login-title { font-size: 20px; color: #fff; }
+.login-tabs { margin-bottom: 8px; }
 .login-error { color: #e94560; text-align: center; font-size: 13px; margin-top: 8px; }
 </style>
