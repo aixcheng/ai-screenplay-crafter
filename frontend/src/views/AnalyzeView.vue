@@ -392,11 +392,24 @@ async function handleConfirm() {
   for (const scene of currentBatchScenes.value) syncTimeline(scene);
   saving.value = true;
   try {
-    await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
+    const resp = await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
     ElMessage.success("已保存");
+
+    // 后端自动生成了下一批或完成了 Pipeline
     await refreshStatus();
-    if (store.status === "COMPLETED") return;
-    if (currentViewBatch.value < (batchData.value?.total_batches || 0)) {
+
+    if (store.status === "COMPLETED") {
+      return;  // 显示完成页面
+    }
+
+    // 如果后端生成了下一批，自动切换
+    const nextBatch = resp?.next_batch;
+    if (nextBatch && nextBatch <= (batchData.value?.total_batches || 0)) {
+      // 等待一小段让后端生成完毕
+      await new Promise(r => setTimeout(r, 1500));
+      await refreshStatus();
+      switchBatch(nextBatch);
+    } else if (currentViewBatch.value < (batchData.value?.total_batches || 0)) {
       switchBatch(currentViewBatch.value + 1);
     }
   } catch (e) {
