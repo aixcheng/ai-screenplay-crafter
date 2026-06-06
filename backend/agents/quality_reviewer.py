@@ -10,6 +10,10 @@ QUALITY_REVIEWER_PROMPT = """你是一位专业的剧本评审。请从以下 5 
 3. 对白自然度 (20%): 台词是否符合角色身份、是否"展示而非讲述"
 4. 空间合理性 (20%): 站位是否合理、空间延续是否成立、道具使用是否恰当
 5. 弧光完整性 (15%): 主角弧光是否完整、主题是否有足够的场景体现
+6. 对话饱满度 (新增): 每场戏 dialogue 数量 vs 原文篇幅比例
+   - 原文>2000字：期望 ≥6 组对话
+   - 原文<1000字：期望 ≥3 组对话
+7. 原文利用率 (新增): original_text 中标记的对白素材有多少被实际改编
 
 请输出 JSON：
 {
@@ -42,7 +46,7 @@ class QualityReviewer(AgentBase):
         """运行 LLM 评审"""
         prompt = (
             "## 剧本 YAML\n```yaml\n"
-            + screenplay_yaml[:12000]
+            + screenplay_yaml  # 不再截断
             + "\n```\n\n"
             + "请进行 5 维度评审并输出 JSON。"
         )
@@ -58,10 +62,11 @@ class QualityReviewer(AgentBase):
                 )
 
         # 确保 scores 包含所有 5 个维度
-        expected_dims = ["coherence", "conflict", "dialogue", "spatial", "arc"]
+        expected_dims = ["coherence", "conflict", "dialogue", "spatial", "arc", "density", "utilization"]
         for dim in expected_dims:
             if dim not in report["scores"]:
-                report["scores"][dim] = {"score": 5, "weight": 0.2, "comment": "未评分"}
+                w = 0.15 if dim in ("density",) else 0.10 if dim in ("utilization",) else 0.2
+                report["scores"][dim] = {"score": 5, "weight": w, "comment": "未评分"}
 
         return report
 
