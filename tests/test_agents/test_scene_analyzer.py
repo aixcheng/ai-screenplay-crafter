@@ -12,6 +12,13 @@ MOCK_SCENE_JSON = json.dumps({
             "conflict": {"type": "character_vs_character", "description": "李四逼近", "stakes": "家族存亡"},
             "subplot_id": "sub_001", "cinematic_weight": 0.85,
             "key_dialogues": ["'三哥，李四的人已经到镇上了。'"],
+            "original_text": "张三站在祠堂中央，面对着祖先的牌位。他的手微微颤抖。\n门外传来脚步声。是王五，张三从小一起长大的兄弟。",
+            "dramatic_beat": {
+                "want": "张三想从父亲灵位前获得勇气",
+                "obstacle": "内心的懦弱与仇恨正在撕裂他",
+                "action": "跪在灵位前低声祈祷",
+                "reaction": "听到王五脚步声，迅速掩去脆弱"
+            },
         },
         {
             "id": "s1_2", "location": "祠堂门外", "time": "深夜",
@@ -20,6 +27,13 @@ MOCK_SCENE_JSON = json.dumps({
             "conflict": {"type": "character_vs_self", "description": "张三内心挣扎", "stakes": "复仇还是逃避"},
             "subplot_id": "sub_001", "cinematic_weight": 0.5,
             "key_dialogues": [],
+            "original_text": "外面的风更大了。张三深吸一口气，握紧了拳头。",
+            "dramatic_beat": {
+                "want": "张三想做出正确的选择",
+                "obstacle": "命运的重压让他喘不过气",
+                "action": "他闭上眼，回想父亲临终前的话",
+                "reaction": "睁开眼时，眼神已变得坚定"
+            },
         },
     ],
     "subplots": [
