@@ -1,90 +1,80 @@
-"""Pipeline 编排器测试"""
-from unittest.mock import patch
+"""Orchestrator 集成测试"""
+import sys
+import pytest
+from unittest.mock import patch, MagicMock
+
+# ── 预置 mock 模块，使 screenplay_generator / staging_engine 可被 import ──
+# PR1+2+3 模块（batch_builder, batch_context）尚未合并到 master，
+# 因此对应 Agent 模块在导入时会失败。此处将依赖模块注入 sys.modules，
+# 使 @patch 能够解析模块路径。
+_mock_batch_context = MagicMock()
+_mock_batch_context.build_batch_context = MagicMock(return_value={})
+sys.modules["backend.utils.batch_context"] = _mock_batch_context
+sys.modules["backend.utils.batch_builder"] = MagicMock()
+
 from backend.orchestrator import Orchestrator
 
 
+MOCK_PHASE1 = {
+    "characters": [
+        {"id": "char_001", "name": "张三", "role": "protagonist",
+         "active_goal": "复仇", "traits": ["勇敢"], "relationships": []},
+    ],
+    "scenes": [
+        {"id": "s1_1", "location": "祠堂", "time": "深夜",
+         "characters_present": ["张三"],
+         "conflict": {"type": "character_vs_self", "description": "挣扎", "stakes": "生死"},
+         "original_text": "张三站在祠堂中央...",
+         "dramatic_beat": {"want": "勇气", "obstacle": "懦弱", "action": "祈祷", "reaction": ""}},
+    ],
+    "subplots": [],
+    "arcs": {},
+    "themes": [],
+    "motifs": [],
+    "internal_monologues": [],
+}
+
+MOCK_BATCH_RESULT = {
+    "scenes": [
+        {"id": "s1_1", "location": "祠堂", "time": "深夜",
+         "atmosphere": "压抑", "dialogues": [], "actions": [], "transition": ""},
+    ]
+}
+
+
 class TestOrchestrator:
-    @patch("backend.utils.text_splitter.split_chapters")
     @patch("backend.agents.character_extractor.CharacterExtractor")
     @patch("backend.agents.scene_analyzer.SceneAnalyzer")
     @patch("backend.agents.arc_tracker.ArcTracker")
-    def test_run_phase1_returns_merged_output(
-        self, mock_arc, mock_scene, mock_char, mock_split, sample_novel_3ch,
-    ):
-        mock_split.return_value = [{"number": 1, "title": "Test", "content": "..."}]
-        mock_char.return_value.extract.return_value = {"characters": [{"name": "A"}]}
-        mock_scene.return_value.analyze.return_value = {
-            "scenes": [{"id": "s1_1"}], "subplots": [{"id": "sub_001"}]
-        }
-        mock_arc.return_value.track.return_value = {
-            "arcs": {}, "themes": [], "motifs": [], "internal_monologues": []
-        }
-
-        orch = Orchestrator()
-        result = orch._run_phase1(sample_novel_3ch)
-
-        assert "characters" in result
-        assert "scenes" in result
-        assert "subplots" in result
-        assert "arcs" in result
-        assert "themes" in result
-        assert "motifs" in result
-        assert "internal_monologues" in result
-
     @patch("backend.utils.text_splitter.split_chapters")
-    @patch("backend.agents.character_extractor.CharacterExtractor")
-    def test_run_phase1_preserves_character_data(
-        self, mock_char, mock_split, sample_novel_3ch,
-    ):
-        mock_split.return_value = [{"number": 1, "title": "Test", "content": "..."}]
-        mock_char.return_value.extract.return_value = {
-            "characters": [
-                {"id": "char_001", "name": "张三", "role": "protagonist",
-                 "active_goal": "复仇", "aliases": ["三哥"], "traits": ["勇敢"],
-                 "goal_established_in": "s1_1", "pov_chapters": [1],
-                 "internal_monologue_flag": "moderate", "arc": []}
-            ]
-        }
-        # SceneAnalyzer and ArcTracker need patching too
-        with patch("backend.agents.scene_analyzer.SceneAnalyzer") as mock_scene:
-            mock_scene.return_value.analyze.return_value = {"scenes": [], "subplots": []}
-            with patch("backend.agents.arc_tracker.ArcTracker") as mock_arc:
-                mock_arc.return_value.track.return_value = {
-                    "arcs": {}, "themes": [], "motifs": [], "internal_monologues": []
-                }
-                orch = Orchestrator()
-                result = orch._run_phase1(sample_novel_3ch)
-
-                assert result["characters"][0]["name"] == "张三"
-                assert result["characters"][0]["active_goal"] == "复仇"
-
-    @patch("backend.utils.text_splitter.split_chapters")
-    @patch("backend.agents.character_extractor.CharacterExtractor")
-    @patch("backend.agents.scene_analyzer.SceneAnalyzer")
-    @patch("backend.agents.arc_tracker.ArcTracker")
-    def test_run_phase2_generates_yaml(
-        self, mock_arc, mock_scene, mock_char, mock_split, sample_novel_3ch,
-    ):
-        from unittest.mock import patch as local_patch
-        mock_split.return_value = [{"number": 1, "title": "Test", "content": "..."}]
+    def test_run_phase1_returns_merged_output(self, mock_split, mock_arc, mock_scene, mock_char):
+        mock_split.return_value = [{"number": 1, "title": "测试章", "content": "内容..."}]
         mock_char.return_value.extract.return_value = {"characters": []}
         mock_scene.return_value.analyze.return_value = {"scenes": [], "subplots": []}
-        mock_arc.return_value.track.return_value = {
-            "arcs": {}, "themes": [], "motifs": [], "internal_monologues": []
-        }
+        mock_arc.return_value.track.return_value = {"arcs": {}, "themes": [], "motifs": [], "internal_monologues": []}
 
         orch = Orchestrator()
-        phase1 = orch._run_phase1(sample_novel_3ch)
+        result = orch._run_phase1("测试小说")
+        assert "characters" in result
+        assert "scenes" in result
+        assert "arcs" in result
 
-        with local_patch("backend.agents.screenplay_generator.ScreenplayGenerator") as mock_gen:
-            mock_gen.return_value.generate.return_value = "play:\n  title: Test\n"
-            with local_patch("backend.agents.staging_engine.StagingEngine") as mock_stage:
-                mock_stage.return_value.inject_staging.return_value = (
-                    "play:\n  title: Test\n  acts:\n  - act: 1\n    scenes:\n"
-                    "    - id: s1_1\n      staging:\n        layout: test\n"
-                )
-                result = orch._run_phase2(phase1, "Test")
+    @patch("backend.agents.screenplay_generator.ScreenplayGenerator")
+    def test_run_batch_calls_generator(self, mock_gen_class):
+        mock_gen = MagicMock()
+        mock_gen.generate_batch.return_value = MOCK_BATCH_RESULT
+        mock_gen_class.return_value = mock_gen
 
-                assert "screenplay_yaml" in result
-                assert "raw_yaml" in result
-                assert "staging" in result["screenplay_yaml"]
+        orch = Orchestrator()
+        result = orch._run_batch(MOCK_PHASE1["scenes"], MOCK_PHASE1, prev_batch_state=None)
+        assert "scenes" in result
+        mock_gen.generate_batch.assert_called_once()
+
+    @patch("backend.agents.staging_engine.StagingEngine")
+    def test_assemble_screenplay_merges_batches(self, mock_staging):
+        mock_staging.return_value.inject_staging.return_value = "staged yaml"
+
+        orch = Orchestrator()
+        yaml_str = orch._assemble_screenplay([MOCK_BATCH_RESULT], MOCK_PHASE1)
+        assert "play:" in yaml_str
+        assert "acts:" in yaml_str

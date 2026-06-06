@@ -1,7 +1,7 @@
 """Pipeline 编排器 — 协调 6 个 Agent 的三阶段执行"""
 import threading
 from backend.config import Config
-from backend.models.task import get_task, update_status, save_phase_output, TaskStatus
+from backend.models.task import get_task, update_status, save_phase_output, save_batch_data, TaskStatus
 
 
 class Orchestrator:
@@ -17,33 +17,79 @@ class Orchestrator:
         thread.start()
 
     def _run_pipeline(self, task_id: str, novel_text: str):
-        """三阶段主流程"""
+        """三阶段主流程（含分批循环）"""
         try:
-            # Phase 1: 分析层
+            # Phase 1: 分析层（不变）
             update_status(task_id, TaskStatus.PHASE1_RUNNING)
             phase1_output = self._run_phase1(novel_text)
             save_phase_output(task_id, "phase1", phase1_output)
             update_status(task_id, TaskStatus.PHASE1_DONE)
 
-            # 构建知识图谱
+            # 构建知识图谱（保留不变）
             try:
                 from backend.kg.builder import KnowledgeGraphBuilder
                 kg = KnowledgeGraphBuilder()
                 kg.build(phase1_output)
                 kg.close()
-                print(f"[KG] Built: {kg} nodes")  # 日志
             except Exception as e:
-                print(f"[KG] Build failed: {e}")  # 日志
+                print(f"[KG] Build failed: {e}")
 
-            # Phase 2: 生成层
-            update_status(task_id, TaskStatus.PHASE2_RUNNING)
-            phase2_output = self._run_phase2(phase1_output, title="未命名改编")
-            save_phase_output(task_id, "phase2", phase2_output)
+            # 构建分批
+            from backend.utils.batch_builder import build_batches
+            scenes = phase1_output.get("scenes", [])
+            batches = build_batches(scenes)
+            batch_data = {
+                "batches": [[s["id"] for s in b] for b in batches],
+                "current_batch": 0,
+                "total_batches": len(batches),
+                "batch_results": [],
+                "batch_statuses": ["pending"] * len(batches),
+            }
+            save_batch_data(task_id, batch_data)
+
+            # Phase 2: 分批循环
+            batch_results = []
+            prev_batch_state = None
+
+            for i, batch in enumerate(batches):
+                update_status(task_id, TaskStatus.BATCH_N_RUNNING)
+                batch_data["current_batch"] = i + 1
+                batch_data["batch_statuses"][i] = "running"
+                save_batch_data(task_id, batch_data)
+
+                result = self._run_batch(batch, phase1_output, prev_batch_state)
+
+                batch_data["batch_results"].append(result)
+                batch_data["batch_statuses"][i] = "awaiting_review"
+                save_batch_data(task_id, batch_data)
+
+                update_status(task_id, TaskStatus.BATCH_N_AWAITING_REVIEW)
+                batch_results.append(result)
+
+                # 更新累加状态
+                if prev_batch_state is None:
+                    prev_batch_state = {}
+                prev_events = prev_batch_state.get("completed_arc_events", {})
+                for scene in batch:
+                    for char_name in scene.get("characters_present", []):
+                        for c in phase1_output.get("characters", []):
+                            if c["name"] == char_name:
+                                prev_events[c["id"]] = prev_events.get(c["id"], 0) + 1
+                prev_batch_state["completed_arc_events"] = prev_events
+                prev_batch_state["last_batch_scenes"] = batch
+
+            update_status(task_id, TaskStatus.PHASE2_BATCHES_DONE)
+
+            # 组装完整剧本
+            update_status(task_id, TaskStatus.PHASE2_STAGING_RUNNING)
+            assembled = self._assemble_screenplay(batch_results, phase1_output)
+            staged = self._run_staging(assembled)
+            save_phase_output(task_id, "phase2", {"screenplay_yaml": staged})
             update_status(task_id, TaskStatus.PHASE2_DONE)
 
-            # Phase 3: 校验层
+            # Phase 3: 校验（不变）
             update_status(task_id, TaskStatus.PHASE3_RUNNING)
-            phase3_output = self._run_phase3(phase2_output.get("screenplay_yaml", ""), phase1_output)
+            phase3_output = self._run_phase3(staged, phase1_output)
             save_phase_output(task_id, "phase3", phase3_output)
             update_status(task_id, TaskStatus.COMPLETED)
 
@@ -84,23 +130,46 @@ class Orchestrator:
             "internal_monologues": arcs_result.get("internal_monologues", []),
         }
 
-    def _run_phase2(self, phase1_output: dict, title: str = "") -> dict:
-        """Phase 2: 剧本生成 + 空间调度"""
+    def _run_batch(self, batch_scenes: list[dict], phase1_output: dict,
+                   prev_batch_state: dict = None, user_edits: dict = None) -> dict:
+        """执行单批生成"""
         from backend.agents.screenplay_generator import ScreenplayGenerator
-        from backend.agents.staging_engine import StagingEngine
-
-        # Agent ④: 生成 YAML 剧本
         generator = ScreenplayGenerator()
-        screenplay_yaml = generator.generate(phase1_output, title)
+        return generator.generate_batch(batch_scenes, phase1_output, prev_batch_state, user_edits)
 
-        # Agent ⑤: 注入空间调度
-        staging = StagingEngine()
-        staged_yaml = staging.inject_staging(screenplay_yaml)
+    def _assemble_screenplay(self, batch_results: list[dict], phase1_output: dict) -> str:
+        """将分批结果组装为完整剧本 YAML"""
+        import yaml
+        from datetime import datetime, timezone
 
-        return {
-            "screenplay_yaml": staged_yaml,
-            "raw_yaml": screenplay_yaml,  # 保留初稿供对比
+        all_scenes = []
+        for result in batch_results:
+            all_scenes.extend(result.get("scenes", []))
+
+        play = {
+            "play": {
+                "title": "未命名改编",
+                "author": "原作: 小说 / 剧本改编: AI",
+                "adapted_from": {"novel": "", "chapters": []},
+                "metadata": {
+                    "total_scenes": len(all_scenes),
+                    "total_characters": len(phase1_output.get("characters", [])),
+                    "generated_at": datetime.now(timezone.utc).isoformat(),
+                    "kg_version": "v1.0",
+                },
+                "themes": phase1_output.get("themes", []),
+                "characters": phase1_output.get("characters", []),
+                "subplots": phase1_output.get("subplots", []),
+                "acts": [{"act": 1, "title": "第一幕", "scenes": all_scenes}],
+            }
         }
+        return yaml.dump(play, allow_unicode=True, default_flow_style=False)
+
+    def _run_staging(self, screenplay_yaml: str) -> str:
+        """Agent ⑤ 注入 staging"""
+        from backend.agents.staging_engine import StagingEngine
+        staging = StagingEngine()
+        return staging.inject_staging(screenplay_yaml)
 
     def _run_phase3(self, screenplay_yaml: str, phase1_output: dict = None) -> dict:
         """Phase 3: 终审校验"""
