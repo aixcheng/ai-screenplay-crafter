@@ -11,21 +11,21 @@ class Orchestrator:
         self.data_dir = Config.DATA_DIR
 
     def run_async(self, task_id: str, novel_text: str):
-        """在后台线程中启动 Pipeline"""
+        """在后台线程中启动 Pipeline（Phase 1 + 首批生成）"""
         thread = threading.Thread(target=self._run_pipeline, args=(task_id, novel_text))
         thread.daemon = True
         thread.start()
 
     def _run_pipeline(self, task_id: str, novel_text: str):
-        """三阶段主流程（含分批循环）"""
+        """Phase 1 分析 + 首批生成，然后暂停等待用户确认"""
         try:
-            # Phase 1: 分析层（不变）
+            # Phase 1: 分析层
             update_status(task_id, TaskStatus.PHASE1_RUNNING)
             phase1_output = self._run_phase1(novel_text)
             save_phase_output(task_id, "phase1", phase1_output)
             update_status(task_id, TaskStatus.PHASE1_DONE)
 
-            # 构建知识图谱（保留不变）
+            # 构建知识图谱
             try:
                 from backend.kg.builder import KnowledgeGraphBuilder
                 kg = KnowledgeGraphBuilder()
@@ -38,66 +38,138 @@ class Orchestrator:
             from backend.utils.batch_builder import build_batches
             scenes = phase1_output.get("scenes", [])
             batches = build_batches(scenes)
+            prev_batch_state = _init_prev_batch_state()
+
             batch_data = {
                 "batches": [[s["id"] for s in b] for b in batches],
                 "current_batch": 0,
                 "total_batches": len(batches),
-                "batch_results": [],
+                "batch_results": [None] * len(batches),
                 "batch_statuses": ["pending"] * len(batches),
+                "prev_batch_state": prev_batch_state,
             }
             save_batch_data(task_id, batch_data)
 
-            # Phase 2: 分批循环
-            batch_results = []
-            prev_batch_state = None
+            if len(batches) == 0:
+                update_status(task_id, TaskStatus.PHASE2_BATCHES_DONE)
+                self._finalize(task_id, [], phase1_output)
+                return
 
-            for i, batch in enumerate(batches):
-                update_status(task_id, TaskStatus.BATCH_N_RUNNING)
-                batch_data["current_batch"] = i + 1
-                batch_data["batch_statuses"][i] = "running"
-                save_batch_data(task_id, batch_data)
-
-                result = self._run_batch(batch, phase1_output, prev_batch_state)
-
-                batch_data["batch_results"].append(result)
-                batch_data["batch_statuses"][i] = "awaiting_review"
-                save_batch_data(task_id, batch_data)
-
-                update_status(task_id, TaskStatus.BATCH_N_AWAITING_REVIEW)
-                batch_results.append(result)
-
-                # 更新累加状态
-                if prev_batch_state is None:
-                    prev_batch_state = {}
-                prev_events = prev_batch_state.get("completed_arc_events", {})
-                for scene in batch:
-                    for char_name in scene.get("characters_present", []):
-                        for c in phase1_output.get("characters", []):
-                            if c["name"] == char_name:
-                                prev_events[c["id"]] = prev_events.get(c["id"], 0) + 1
-                prev_batch_state["completed_arc_events"] = prev_events
-                prev_batch_state["last_batch_scenes"] = batch
-
-            update_status(task_id, TaskStatus.PHASE2_BATCHES_DONE)
-
-            # 组装完整剧本
-            update_status(task_id, TaskStatus.PHASE2_STAGING_RUNNING)
-            assembled = self._assemble_screenplay(batch_results, phase1_output)
-            staged = self._run_staging(assembled)
-            save_phase_output(task_id, "phase2", {"screenplay_yaml": staged})
-            update_status(task_id, TaskStatus.PHASE2_DONE)
-
-            # Phase 3: 校验（不变）
-            update_status(task_id, TaskStatus.PHASE3_RUNNING)
-            phase3_output = self._run_phase3(staged, phase1_output)
-            save_phase_output(task_id, "phase3", phase3_output)
-            update_status(task_id, TaskStatus.COMPLETED)
+            # 只生成第一批，然后暂停
+            self._generate_batch(task_id, 0, batches, phase1_output)
 
         except Exception as e:
             update_status(task_id, TaskStatus.FAILED, error=str(e))
 
+    def _generate_batch(self, task_id, batch_idx, batches, phase1_output):
+        """生成指定批次，完成后设为 awaiting_review 并暂停"""
+        task = get_task(task_id)
+        batch_data = task.get("batch_data") or {}
+        prev_batch_state = batch_data.get("prev_batch_state", {})
+
+        update_status(task_id, TaskStatus.BATCH_N_RUNNING)
+        batch_data["current_batch"] = batch_idx + 1
+        batch_data["batch_statuses"][batch_idx] = "running"
+        save_batch_data(task_id, batch_data)
+
+        result = self._run_batch(batches[batch_idx], phase1_output, prev_batch_state)
+
+        batch_data["batch_results"][batch_idx] = result
+        batch_data["batch_statuses"][batch_idx] = "awaiting_review"
+        save_batch_data(task_id, batch_data)
+
+        update_status(task_id, TaskStatus.BATCH_N_AWAITING_REVIEW)
+
+    def continue_after_confirm(self, task_id: str):
+        """用户确认当前批后：如果有下一批就生成，否则完成 Pipeline"""
+        task = get_task(task_id)
+        if task is None:
+            return {"error": "任务不存在"}
+
+        batch_data = task.get("batch_data") or {}
+        if batch_data is None:
+            return {"error": "分批数据不存在"}
+
+        phase1_output = task.get("phase1_output") or {}
+        batches = batch_data.get("batches", [])
+        current = batch_data.get("current_batch", 0)
+        total = batch_data.get("total_batches", 0)
+
+        # 更新累加状态
+        prev_batch_state = batch_data.get("prev_batch_state", {})
+        batch_results = batch_data.get("batch_results", [])
+        batch_scenes_data = phase1_output.get("scenes", [])
+        if current > 0 and current <= len(batches):
+            prev_events = prev_batch_state.get("completed_arc_events", {})
+            for sid in batches[current - 1]:
+                for s in batch_scenes_data:
+                    if s["id"] == sid:
+                        for char_name in s.get("characters_present", []):
+                            for c in phase1_output.get("characters", []):
+                                if c["name"] == char_name:
+                                    prev_events[c["id"]] = prev_events.get(c["id"], 0) + 1
+            prev_batch_state["completed_arc_events"] = prev_events
+            batch_data["prev_batch_state"] = prev_batch_state
+            save_batch_data(task_id, batch_data)
+
+        # 还有下一批？
+        if current < total:
+            self._generate_batch(task_id, current, batches, phase1_output)
+            return {"status": "batch_generated", "batch_num": current + 1}
+        else:
+            # 全部完成
+            update_status(task_id, TaskStatus.PHASE2_BATCHES_DONE)
+            all_results = batch_data.get("batch_results", [])
+            self._finalize(task_id, [r for r in all_results if r is not None], phase1_output)
+            return {"status": "completed"}
+
+    def regenerate_batch(self, task_id: str, batch_num: int, user_edits: dict = None):
+        """重新生成指定批次，不推进状态"""
+        task = get_task(task_id)
+        if task is None:
+            return {"error": "任务不存在"}
+
+        batch_data = task.get("batch_data") or {}
+        if batch_data is None:
+            return {"error": "分批数据不存在"}
+
+        batch_idx = batch_num - 1
+        phase1_output = task.get("phase1_output") or {}
+        batches = batch_data.get("batches", [])
+        prev_batch_state = batch_data.get("prev_batch_state", {})
+
+        # 获取本批场景
+        batch_scene_ids = batches[batch_idx]
+        all_scenes = phase1_output.get("scenes", [])
+        batch_scenes = [s for s in all_scenes if s["id"] in batch_scene_ids]
+
+        # 重新生成
+        update_status(task_id, TaskStatus.BATCH_N_RUNNING)
+        result = self._run_batch(batch_scenes, phase1_output, prev_batch_state, user_edits)
+
+        batch_data["batch_results"][batch_idx] = result
+        batch_data["batch_statuses"][batch_idx] = "awaiting_review"
+        save_batch_data(task_id, batch_data)
+
+        update_status(task_id, TaskStatus.BATCH_N_AWAITING_REVIEW)
+        return {"status": "regenerated", "scenes": result.get("scenes", [])}
+
+    def _finalize(self, task_id, batch_results, phase1_output):
+        """组装剧本 + staging + 校验"""
+        update_status(task_id, TaskStatus.PHASE2_STAGING_RUNNING)
+        assembled = self._assemble_screenplay(batch_results, phase1_output)
+        staged = self._run_staging(assembled)
+        save_phase_output(task_id, "phase2", {"screenplay_yaml": staged})
+        update_status(task_id, TaskStatus.PHASE2_DONE)
+
+        update_status(task_id, TaskStatus.PHASE3_RUNNING)
+        phase3_output = self._run_phase3(staged, phase1_output)
+        save_phase_output(task_id, "phase3", phase3_output)
+        update_status(task_id, TaskStatus.COMPLETED)
+
+    # ── 以下方法保持不变 ──
+
     def _run_phase1(self, novel_text: str) -> dict:
-        """Phase 1: 执行三个 Agent 并合并输出"""
         from backend.agents.character_extractor import CharacterExtractor
         from backend.agents.scene_analyzer import SceneAnalyzer
         from backend.agents.arc_tracker import ArcTracker
@@ -105,18 +177,15 @@ class Orchestrator:
 
         chapters = split_chapters(novel_text)
 
-        # Agent ①: 人物提取
         char_extractor = CharacterExtractor()
         characters_result = char_extractor.extract(novel_text)
         characters = characters_result.get("characters", [])
 
-        # Agent ②: 场景拆解
         scene_analyzer = SceneAnalyzer()
         scenes_result = scene_analyzer.analyze(novel_text, chapters)
         scenes = scenes_result.get("scenes", [])
         subplots = scenes_result.get("subplots", [])
 
-        # Agent ③: 弧光追踪（依赖 ① 和 ②）
         arc_tracker = ArcTracker()
         arcs_result = arc_tracker.track(novel_text, characters, scenes)
 
@@ -132,13 +201,11 @@ class Orchestrator:
 
     def _run_batch(self, batch_scenes: list[dict], phase1_output: dict,
                    prev_batch_state: dict = None, user_edits: dict = None) -> dict:
-        """执行单批生成"""
         from backend.agents.screenplay_generator import ScreenplayGenerator
         generator = ScreenplayGenerator()
         return generator.generate_batch(batch_scenes, phase1_output, prev_batch_state, user_edits)
 
     def _assemble_screenplay(self, batch_results: list[dict], phase1_output: dict) -> str:
-        """将分批结果组装为完整剧本 YAML"""
         import yaml
         from datetime import datetime, timezone
 
@@ -166,13 +233,15 @@ class Orchestrator:
         return yaml.dump(play, allow_unicode=True, default_flow_style=False)
 
     def _run_staging(self, screenplay_yaml: str) -> str:
-        """Agent ⑤ 注入 staging"""
         from backend.agents.staging_engine import StagingEngine
         staging = StagingEngine()
         return staging.inject_staging(screenplay_yaml)
 
     def _run_phase3(self, screenplay_yaml: str, phase1_output: dict = None) -> dict:
-        """Phase 3: 终审校验"""
         from backend.agents.quality_reviewer import QualityReviewer
         reviewer = QualityReviewer()
         return reviewer.review_with_kg(screenplay_yaml, phase1_output)
+
+
+def _init_prev_batch_state() -> dict:
+    return {"completed_arc_events": {}, "last_batch_scenes": []}
