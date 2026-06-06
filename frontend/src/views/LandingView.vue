@@ -1,5 +1,30 @@
 <template>
   <div class="landing">
+    <!-- 顶部导航 -->
+    <nav class="top-nav">
+      <span class="nav-brand" @click="router.push('/')">🎬 AI 剧本制作家</span>
+      <div class="nav-actions">
+        <template v-if="auth.isLoggedIn">
+          <el-dropdown @command="handleCommand" trigger="click">
+            <span class="nav-user">
+              👤 {{ auth.username }}
+              <el-icon><ArrowDown /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="projects">📁 我的剧本</el-dropdown-item>
+                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </template>
+        <template v-else>
+          <el-button text size="small" style="color: #ccc" @click="router.push('/login')">登录</el-button>
+          <el-button size="small" type="primary" @click="router.push('/login')">注册</el-button>
+        </template>
+      </div>
+    </nav>
+
     <!-- Hero -->
     <section class="hero">
       <h1 class="hero-title">AI 剧本制作家</h1>
@@ -28,7 +53,7 @@
         <div class="feature-card">
           <div class="feature-icon">🔍</div>
           <h3>质量评估报告</h3>
-          <p>5 维度自动化评分——连贯性、冲突密度、对白自然度、空间合理性、弧光完整性，可操作修改建议</p>
+          <p>7 维度自动化评分——连贯性、冲突密度、对白自然度、空间合理性、弧光完整性、对话饱满度、原文利用率</p>
         </div>
         <div class="feature-card">
           <div class="feature-icon">📁</div>
@@ -69,6 +94,7 @@
 <script setup>
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
+import { ArrowDown } from "@element-plus/icons-vue";
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -84,12 +110,28 @@ function startCreate() {
 function scrollToFeatures() {
   document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
 }
+
+function handleCommand(cmd) {
+  if (cmd === "projects") {
+    router.push("/projects");
+  } else if (cmd === "logout") {
+    auth.logout();
+    router.push("/");
+  }
+}
 </script>
 
 <style scoped>
 .landing { min-height: 100vh; background: linear-gradient(180deg, #0f0f1a 0%, #1a1a2e 50%, #0f0f1a 100%); color: #e0e0e0; }
 
-.hero { text-align: center; padding: 100px 24px 60px; }
+/* 顶部导航 */
+.top-nav { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid #1a1a2e; }
+.nav-brand { font-size: 16px; font-weight: 700; color: #fff; cursor: pointer; }
+.nav-actions { display: flex; align-items: center; gap: 8px; }
+.nav-user { color: #ccc; cursor: pointer; display: flex; align-items: center; gap: 4px; font-size: 14px; }
+.nav-user:hover { color: #fff; }
+
+.hero { text-align: center; padding: 80px 24px 60px; }
 .hero-title { font-size: 52px; font-weight: 800; margin-bottom: 16px; background: linear-gradient(135deg, #e94560, #ff6b6b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 .hero-subtitle { font-size: 22px; color: #ccc; margin-bottom: 8px; }
 .hero-desc { font-size: 15px; color: #888; margin-bottom: 32px; }

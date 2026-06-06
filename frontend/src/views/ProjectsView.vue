@@ -3,8 +3,17 @@
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px">
       <h2 style="color: #fff; margin: 0">📁 我的剧本</h2>
       <div style="display: flex; gap: 12px; align-items: center">
-        <span style="color: #888; font-size: 14px">{{ auth.username }}</span>
-        <el-button size="small" @click="auth.logout(); router.push('/')">退出</el-button>
+        <el-dropdown @command="handleCommand" trigger="click">
+          <span style="color: #ccc; cursor: pointer; font-size: 14px">
+            👤 {{ auth.username }}
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="home">🏠 返回首页</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-button type="primary" @click="router.push('/projects/new')">+ 新建项目</el-button>
       </div>
     </div>
@@ -93,6 +102,15 @@ async function deleteProject(p) {
     ElMessage.success("已删除");
     loadProjects();
   } catch (e) { /* 取消 */ }
+}
+
+function handleCommand(cmd) {
+  if (cmd === "home") {
+    router.push("/");
+  } else if (cmd === "logout") {
+    auth.logout();
+    router.push("/");
+  }
 }
 
 function formatDate(s) {
