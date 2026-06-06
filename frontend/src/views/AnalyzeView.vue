@@ -157,8 +157,31 @@
       </div>
     </div>
 
+    <!-- 完成状态：剧本已生成，可下载 -->
+    <div v-if="isCompleted" class="completion-section">
+      <el-result icon="success" title="剧本生成完成！" sub-title="所有批次已确认，剧本已组装并校验完成">
+        <template #extra>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 12px">
+            <div style="display: flex; gap: 12px; margin-bottom: 8px">
+              <el-statistic title="场景数" :value="totalScenesCount" />
+              <el-statistic title="人物数" :value="characters.length" />
+              <el-statistic title="质量评分" :value="qualityScore" suffix="/ 10" />
+            </div>
+            <div style="display: flex; gap: 16px">
+              <el-button type="primary" size="large" @click="downloadYaml">
+                📥 下载剧本 YAML
+              </el-button>
+              <el-button size="large" @click="downloadReport">
+                📄 下载评估报告
+              </el-button>
+            </div>
+          </div>
+        </template>
+      </el-result>
+    </div>
+
     <!-- 未开始状态 -->
-    <div v-if="!phase1Active && (!batchData || batchData.total_batches === 0)" class="empty-state">
+    <div v-if="!phase1Active && !isCompleted && (!batchData || batchData.total_batches === 0)" class="empty-state">
       <p>等待任务启动...</p>
     </div>
   </div>
@@ -321,6 +344,39 @@ async function handleRegenerate() {
   }
 }
 
+const isCompleted = computed(() => store.status === "COMPLETED");
+
+const totalScenesCount = computed(() => {
+  const batches = batchData.value?.batches || [];
+  return batches.reduce((sum, b) => sum + b.length, 0);
+});
+
+const qualityScore = computed(() => {
+  const p3 = store.phase3Output;
+  if (!p3) return "?";
+  return p3.weighted_total != null ? p3.weighted_total : "?";
+});
+
+function downloadYaml() {
+  window.open(`/api/export/${_tid.value}`, "_blank");
+}
+
+async function downloadReport() {
+  try {
+    const resp = await fetch(`/api/report/${_tid.value}`);
+    const data = await resp.json();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `评估报告_${_tid.value}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    ElMessage.error("下载报告失败");
+  }
+}
+
 async function handleSave() {
   for (const scene of currentBatchScenes.value) {
     if (scene._timeline) rebuildTimeline(scene);
@@ -346,6 +402,10 @@ async function handleConfirm() {
   try {
     await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
     ElMessage.success("已保存");
+    await refreshStatus();
+    if (store.status === "COMPLETED") {
+      return;
+    }
     if (currentViewBatch.value < (batchData.value?.total_batches || 0)) {
       switchBatch(currentViewBatch.value + 1);
     }
@@ -356,17 +416,32 @@ async function handleConfirm() {
   }
 }
 
+// 定时轮询状态
+let pollTimer = null;
+
 onMounted(async () => {
-  // 确保 store 知道当前 taskId（刷新页面后 Pinia 状态丢失）
   store.setTaskId(_tid.value);
 
-  // 先获取 phase1 数据（含人物表）
   try {
     await store.fetchPhase1(_tid.value);
   } catch (e) {
-    // phase1 可能还未完成，忽略
+    // 忽略
   }
 
+  await refreshStatus();
+
+  // 每 5 秒轮询一次状态（直到完成）
+  pollTimer = setInterval(async () => {
+    await store.pollStatus();
+    if (store.status === "COMPLETED") {
+      clearInterval(pollTimer);
+      // 加载完成数据
+      await refreshStatus();
+    }
+  }, 5000);
+});
+
+async function refreshStatus() {
   await store.pollStatus();
   const resp = await fetch(`/api/status/${_tid.value}`);
   const data = await resp.json();
@@ -375,10 +450,14 @@ onMounted(async () => {
   } else if (data.total_batches) {
     batchData.value = data;
   }
-  if (batchData.value?.current_batch > 0) {
+  if (batchData.value?.current_batch > 0 && !isCompleted.value) {
     switchBatch(batchData.value.current_batch);
   }
-});
+  // 加载 phase3 质量评估数据
+  if (data.phase3_output) {
+    store.phase3Output = data.phase3_output;
+  }
+}
 </script>
 
 <style scoped>

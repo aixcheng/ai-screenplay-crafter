@@ -1,6 +1,8 @@
 """REST API 路由 — 共 7 个端点"""
-from flask import Blueprint, request, jsonify
-from backend.models.task import create_task, get_task, save_batch_data
+from urllib.parse import quote
+
+from flask import Blueprint, request, jsonify, Response
+from backend.models.task import create_task, get_task, save_batch_data, TaskStatus
 
 api_bp = Blueprint("api", __name__)
 
@@ -257,7 +259,28 @@ def regenerate_batch(task_id, batch_num):
 
 @api_bp.route("/export/<task_id>", methods=["GET"])
 def export_screenplay(task_id):
+    """导出剧本 YAML 文件（浏览器弹出保存对话框）"""
     task = get_task(task_id)
     if task is None:
         return jsonify({"error": "任务不存在"}), 404
-    return jsonify({"error": "导出功能尚未实现"}), 501
+    if task["status"] != TaskStatus.COMPLETED:
+        return jsonify({"error": "任务尚未完成", "status": task["status"]}), 400
+
+    p2 = task.get("phase2_output") or {}
+    yaml_str = p2.get("screenplay_yaml", "")
+    if not yaml_str:
+        return jsonify({"error": "剧本数据为空"}), 404
+
+    title = task.get("title", "剧本")
+    safe_title = "".join(c for c in title if c.isalnum() or c in "._- ")
+    filename = f"{safe_title}.yaml"
+
+    return Response(
+        yaml_str,
+        mimetype="application/x-yaml; charset=utf-8",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+        },
+    )
+
+
