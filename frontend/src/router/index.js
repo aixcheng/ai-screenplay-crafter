@@ -5,6 +5,7 @@ const routes = [
   { path: "/login", name: "login", component: () => import("../views/LoginView.vue") },
   { path: "/projects", name: "projects", component: () => import("../views/ProjectsView.vue") },
   { path: "/projects/new", name: "newProject", component: () => import("../views/NewProjectView.vue") },
+  { path: "/projects/:projectId/submit", name: "submitNovel", component: () => import("../views/SubmitNovelView.vue") },
   { path: "/analyze/:taskId", name: "analyze", component: () => import("../views/AnalyzeView.vue") },
   { path: "/review/:taskId", name: "review", component: () => import("../views/ReviewView.vue") },
   { path: "/screenplay/:taskId", name: "screenplay", component: () => import("../views/ScreenplayView.vue") },
