@@ -74,11 +74,11 @@ python -m pytest tests/ -v  # 确认全部通过
 
 ## 当前状态
 
-- **全 Pipeline 跑通**：58 tests，20 PRs
+- **全 Pipeline 跑通**：90 tests，36 PRs
+- **质量重构已完成**：Agent ④ 分批生成，用户驱动批推进，原文素材+戏剧节拍
+- **用户系统已上线**：JWT 注册/登录 + 项目 CRUD + 创作历史
 - **Neo4j 已激活**：Neo4j Desktop 运行中，密码 `screenplay2026`
-- **质量重构中**：Agent ④ 需改成逐批生成（5场景/批），拿到原文+戏剧节拍
-- **重构设计**：`docs/superpowers/specs/2026-06-06-质量重构设计-进行中.md`
-- **环境变量**：`DEEPSEEK_API_KEY` 在系统环境变量，Neo4j 密码在 `config.py` 硬编码
+- **环境变量**：`DEEPSEEK_API_KEY` 在系统环境变量
 
 ## 快速启动
 
