@@ -42,7 +42,7 @@ class StagingEngine(AgentBase):
         """接收剧本 YAML，返回注入 staging 字段的版本"""
         prompt = (
             "## 原始剧本 YAML\n```yaml\n"
-            + screenplay_yaml[:30000]
+            + screenplay_yaml  # 不再截断，动态分批已控制大小
             + "\n```\n\n"
             + "请为每个 scene 注入 staging 字段。输出完整的、注入 staging 后的 YAML。"
             + "\n重要：不要用 ``` 包裹输出，直接输出纯 YAML。"

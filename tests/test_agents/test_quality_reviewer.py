@@ -10,6 +10,8 @@ MOCK_REPORT = json.dumps({
         "dialogue": {"score": 8, "weight": 0.20, "comment": "对白自然"},
         "spatial": {"score": 6, "weight": 0.20, "comment": "站位基本合理"},
         "arc": {"score": 7, "weight": 0.15, "comment": "弧光完整"},
+        "density": {"score": 7, "weight": 0.15, "comment": "对话数量充足"},
+        "utilization": {"score": 8, "weight": 0.10, "comment": "原文利用率高"},
     },
     "weighted_total": 7.3,
     "issues": [
@@ -31,7 +33,7 @@ class TestQualityReviewer:
         result = reviewer.review("play:\n  title: Test\n")
 
         assert "scores" in result
-        assert len(result["scores"]) == 5
+        assert len(result["scores"]) == 7
         assert 7.0 <= result["weighted_total"] <= 8.0
         assert len(result["issues"]) >= 0
         assert len(result["highlights"]) >= 0
@@ -50,8 +52,8 @@ class TestQualityReviewer:
         reviewer = QualityReviewer()
         result = reviewer.review("yaml content")
 
-        # 缺失的 4 个维度应被自动补充
-        assert len(result["scores"]) == 5
+        # 缺失的 6 个维度应被自动补充
+        assert len(result["scores"]) == 7
         assert result["scores"]["conflict"]["score"] == 5  # default
 
     @patch("backend.agents.quality_reviewer.QualityReviewer.call")
