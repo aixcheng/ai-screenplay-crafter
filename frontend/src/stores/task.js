@@ -38,21 +38,35 @@ export const useTaskStore = defineStore("task", {
       return this.screenplayYaml;
     },
 
-    async fetchBatch(batchNum) {
-      const { data } = await axios.get(`/api/batch/${this.taskId}/${batchNum}`);
+    setTaskId(id) {
+      this.taskId = id;
+    },
+
+    async fetchBatch(batchNum, taskId) {
+      const tid = taskId || this.taskId;
+      const { data } = await axios.get(`/api/batch/${tid}/${batchNum}`);
       return data;
     },
 
-    async saveBatchEdits(batchNum, scenes) {
-      const { data } = await axios.put(`/api/batch/${this.taskId}/${batchNum}`, { scenes });
+    async saveBatchEdits(batchNum, scenes, taskId) {
+      const tid = taskId || this.taskId;
+      const { data } = await axios.put(`/api/batch/${tid}/${batchNum}`, { scenes });
       return data;
     },
 
-    async regenerateBatch(batchNum, edits = {}) {
+    async regenerateBatch(batchNum, edits = {}, taskId) {
+      const tid = taskId || this.taskId;
       const { data } = await axios.post(
-        `/api/batch/${this.taskId}/${batchNum}/regenerate`,
+        `/api/batch/${tid}/${batchNum}/regenerate`,
         { edits }
       );
+      return data;
+    },
+
+    async fetchPhase1(taskId) {
+      const tid = taskId || this.taskId;
+      const { data } = await axios.get(`/api/status/${tid}`);
+      if (data.phase1_output) this.phase1Output = data.phase1_output;
       return data;
     },
   },
