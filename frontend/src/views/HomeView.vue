@@ -5,7 +5,9 @@
       <p class="home-subtitle">将你的小说转化为专业结构化剧本</p>
       <div class="feature-tags">
         <el-tag type="danger" effect="dark">6 Agent 协作</el-tag>
+        <!-- KG 可视化暂时禁用（质量重构阶段）
         <el-tag type="warning" effect="dark">知识图谱</el-tag>
+        -->
         <el-tag type="success" effect="dark">空间调度</el-tag>
         <el-tag effect="dark">5 维评分</el-tag>
       </div>

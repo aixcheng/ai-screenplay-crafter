@@ -7,6 +7,8 @@ const routes = [
   { path: "/screenplay/:taskId", name: "screenplay", component: () => import("../views/ScreenplayView.vue") },
   { path: "/report/:taskId", name: "report", component: () => import("../views/ReportView.vue") },
   { path: "/export/:taskId", name: "export", component: () => import("../views/ExportView.vue") },
+  // KG 可视化暂时禁用（质量重构阶段）
+  // { path: "/kg/:taskId", name: "kg", component: () => import("../views/KnowledgeGraph.vue") },
 ];
 
 export default createRouter({ history: createWebHistory(), routes });

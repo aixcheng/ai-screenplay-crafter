@@ -37,5 +37,23 @@ export const useTaskStore = defineStore("task", {
       this.screenplayYaml = data.screenplay_yaml || data;
       return this.screenplayYaml;
     },
+
+    async fetchBatch(batchNum) {
+      const { data } = await axios.get(`/api/batch/${this.taskId}/${batchNum}`);
+      return data;
+    },
+
+    async saveBatchEdits(batchNum, scenes) {
+      const { data } = await axios.put(`/api/batch/${this.taskId}/${batchNum}`, { scenes });
+      return data;
+    },
+
+    async regenerateBatch(batchNum, edits = {}) {
+      const { data } = await axios.post(
+        `/api/batch/${this.taskId}/${batchNum}/regenerate`,
+        { edits }
+      );
+      return data;
+    },
   },
 });
