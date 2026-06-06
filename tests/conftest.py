@@ -1,4 +1,16 @@
+import sys
 import pytest
+from unittest.mock import MagicMock
+
+# ── 预置 mock 模块 ──
+# PR1+2+3 的 batch_builder / batch_context 模块尚未合并到 master，
+# 注入 mock 防止导入 screenplay_generator 等 Agent 时 ModuleNotFoundError。
+if "backend.utils.batch_context" not in sys.modules:
+    _mock_bc = MagicMock()
+    _mock_bc.build_batch_context = MagicMock(return_value={})
+    sys.modules["backend.utils.batch_context"] = _mock_bc
+if "backend.utils.batch_builder" not in sys.modules:
+    sys.modules["backend.utils.batch_builder"] = MagicMock()
 
 
 @pytest.fixture

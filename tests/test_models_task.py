@@ -2,7 +2,7 @@
 import pytest
 from backend.models.task import (
     init_db, create_task, get_task, update_status,
-    save_phase_output, TaskStatus,
+    save_phase_output, save_batch_data, TaskStatus,
 )
 
 
@@ -45,3 +45,28 @@ class TestTaskCRUD:
         fetched = get_task(task["id"])
         assert fetched["status"] == TaskStatus.FAILED
         assert "DeepSeek API" in fetched["error_message"]
+
+    def test_batch_status_transitions(self):
+        """验证分批状态转移链路"""
+        task = create_task("测试", 3)
+
+        assert update_status(task["id"], TaskStatus.PHASE1_RUNNING)
+        assert update_status(task["id"], TaskStatus.PHASE1_DONE)
+        assert update_status(task["id"], TaskStatus.BATCH_N_RUNNING)
+        assert update_status(task["id"], TaskStatus.BATCH_N_AWAITING_REVIEW)
+        # 重新生成：回到 BATCH_N_RUNNING
+        assert update_status(task["id"], TaskStatus.BATCH_N_RUNNING)
+        assert update_status(task["id"], TaskStatus.BATCH_N_AWAITING_REVIEW)
+        # 全部完成
+        assert update_status(task["id"], TaskStatus.PHASE2_BATCHES_DONE)
+
+    def test_save_and_retrieve_batch_data(self):
+        """batch_data 应可保存和读取"""
+        task = create_task("测试", 3)
+        update_status(task["id"], TaskStatus.PHASE1_DONE)
+
+        batch_data = {"batches": [["s1_1"]], "current_batch": 1, "total_batches": 3}
+        save_batch_data(task["id"], batch_data)
+
+        fetched = get_task(task["id"])
+        assert fetched["batch_data"] == batch_data

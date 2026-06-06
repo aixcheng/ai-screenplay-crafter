@@ -14,6 +14,10 @@ class TaskStatus:
     PHASE1_DONE = "PHASE1_DONE"
     PHASE2_RUNNING = "PHASE2_RUNNING"
     PHASE2_DONE = "PHASE2_DONE"
+    PHASE2_BATCHES_DONE = "PHASE2_BATCHES_DONE"
+    PHASE2_STAGING_RUNNING = "PHASE2_STAGING_RUNNING"
+    BATCH_N_RUNNING = "BATCH_N_RUNNING"
+    BATCH_N_AWAITING_REVIEW = "BATCH_N_AWAITING_REVIEW"
     PHASE3_RUNNING = "PHASE3_RUNNING"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
@@ -22,8 +26,11 @@ class TaskStatus:
 STATUS_TRANSITIONS = {
     TaskStatus.PENDING: [TaskStatus.PHASE1_RUNNING, TaskStatus.FAILED],
     TaskStatus.PHASE1_RUNNING: [TaskStatus.PHASE1_DONE, TaskStatus.FAILED],
-    TaskStatus.PHASE1_DONE: [TaskStatus.PHASE2_RUNNING, TaskStatus.FAILED],
-    TaskStatus.PHASE2_RUNNING: [TaskStatus.PHASE2_DONE, TaskStatus.FAILED],
+    TaskStatus.PHASE1_DONE: [TaskStatus.BATCH_N_RUNNING, TaskStatus.FAILED],
+    TaskStatus.BATCH_N_RUNNING: [TaskStatus.BATCH_N_AWAITING_REVIEW, TaskStatus.FAILED],
+    TaskStatus.BATCH_N_AWAITING_REVIEW: [TaskStatus.BATCH_N_RUNNING, TaskStatus.PHASE2_BATCHES_DONE, TaskStatus.FAILED],
+    TaskStatus.PHASE2_BATCHES_DONE: [TaskStatus.PHASE2_STAGING_RUNNING, TaskStatus.FAILED],
+    TaskStatus.PHASE2_STAGING_RUNNING: [TaskStatus.PHASE2_DONE, TaskStatus.FAILED],
     TaskStatus.PHASE2_DONE: [TaskStatus.PHASE3_RUNNING, TaskStatus.FAILED],
     TaskStatus.PHASE3_RUNNING: [TaskStatus.COMPLETED, TaskStatus.FAILED],
     TaskStatus.COMPLETED: [],
@@ -51,7 +58,8 @@ def init_db():
             phase1_output TEXT,
             phase2_output TEXT,
             phase3_output TEXT,
-            error_message TEXT
+            error_message TEXT,
+            batch_data TEXT
         )
     """)
     conn.commit()
@@ -78,7 +86,7 @@ def get_task(task_id: str) -> Optional[dict]:
     conn = sqlite3.connect(str(get_db_path()))
     row = conn.execute(
         "SELECT id, status, title, chapter_count, created_at, updated_at, "
-        "phase1_output, phase2_output, phase3_output, error_message "
+        "phase1_output, phase2_output, phase3_output, error_message, batch_data "
         "FROM tasks WHERE id = ?", (task_id,)
     ).fetchone()
     conn.close()
@@ -91,6 +99,7 @@ def get_task(task_id: str) -> Optional[dict]:
         "phase2_output": json.loads(row[7]) if row[7] else None,
         "phase3_output": json.loads(row[8]) if row[8] else None,
         "error_message": row[9],
+        "batch_data": json.loads(row[10]) if len(row) > 10 and row[10] else None,
     }
 
 
@@ -126,6 +135,18 @@ def save_phase_output(task_id: str, phase: str, output: dict):
     conn.execute(
         f"UPDATE tasks SET {column[phase]}=?, updated_at=? WHERE id=?",
         (json.dumps(output, ensure_ascii=False), now, task_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def save_batch_data(task_id: str, batch_data: dict):
+    """保存分批数据"""
+    now = datetime.now(timezone.utc).isoformat()
+    conn = sqlite3.connect(str(get_db_path()))
+    conn.execute(
+        "UPDATE tasks SET batch_data=?, updated_at=? WHERE id=?",
+        (json.dumps(batch_data, ensure_ascii=False), now, task_id),
     )
     conn.commit()
     conn.close()
