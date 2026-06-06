@@ -15,6 +15,8 @@ SCENE_ANALYZER_PROMPT = """你是一位专业的剧本分析师。将小说文�
 - cinematic_weight: 0.1-1.0 视觉冲击力
 - **spoken_lines**: 原文中角色实际说出的话 [{speaker: "名字", line: "原话"}, ...]，无对话则 []
 - **narration_to_adapt**: 需要被改编为对话的叙述 [{description: "简述", suggested_speakers: ["角色A", "角色B"]}]
+- **original_text**: 该场景对应的完整小说原文段落（按自然场景边界摘取，不设字数上限，保留所有对话和叙述细节）
+- **dramatic_beat**: 该场景的戏剧节拍分析 {want: "角色想要什么", obstacle: "遇到什么障碍", action: "为此做了什么", reaction: "对方/环境如何反应"}
 
 子情节注册：
 - id: "sub_001"
