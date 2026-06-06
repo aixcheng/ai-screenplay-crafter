@@ -166,12 +166,16 @@ def get_batch(task_id, batch_num):
     if batch_idx < 0 or batch_idx >= len(batch_results):
         return jsonify({"error": f"批次 {batch_num} 不存在（共 {len(batch_results)} 批）"}), 404
 
+    batch_density = batch_data.get("batch_density", {})
+    density = batch_density.get(str(batch_idx))
+
     return jsonify({
         "task_id": task_id,
         "batch_num": batch_num,
         "total_batches": batch_data.get("total_batches", 0),
         "status": batch_data.get("batch_statuses", [""])[batch_idx] if batch_idx < len(batch_data.get("batch_statuses", [])) else "unknown",
         "scenes": batch_results[batch_idx].get("scenes", []),
+        "density": density,
     })
 
 

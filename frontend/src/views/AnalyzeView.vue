@@ -55,6 +55,24 @@
         </el-button>
       </div>
 
+      <!-- 密度警告 -->
+      <el-alert
+        v-if="density && !density.pass"
+        type="warning"
+        :closable="false"
+        style="margin-bottom: 16px"
+      >
+        <template #title>
+          密度评分 {{ density.average_score }}/10 — 建议审视以下场景后选择「重新生成本批」
+        </template>
+        <div v-for="d in density.low_density_scenes" :key="d.scene_id" style="margin-top: 4px; font-size: 13px">
+          <strong>{{ d.scene_id }}</strong>（{{ d.scene_type }}场景，{{ d.timeline_count }}条时间线）：
+          <span v-for="(issue, i) in d.issues" :key="i">
+            {{ issue.detail }}{{ i < d.issues.length - 1 ? '；' : '' }}
+          </span>
+        </div>
+      </el-alert>
+
       <!-- 场景卡片 -->
       <div v-if="currentBatchScenes.length > 0" class="scenes-list">
         <el-card
@@ -204,6 +222,7 @@ const currentViewBatch = ref(1);
 const currentBatchScenes = ref([]);
 const regenerating = ref(false);
 const saving = ref(false);
+const density = ref(null);
 
 const characters = computed(() => store.phase1Output?.characters || []);
 
@@ -354,9 +373,17 @@ async function switchBatch(n) {
   try {
     const data = await store.fetchBatch(n, _tid.value);
     currentBatchScenes.value = deepCopyScenes(data.scenes || []);
+    density.value = data.density || null;
+    return;
   } catch (e) {
     ElMessage.error("加载批次失败");
   }
+}
+// 从缓存加载时也获取 density
+if (batchData.value?.batch_density) {
+  density.value = batchData.value.batch_density[String(n - 1)] || null;
+} else {
+  density.value = null;
 }
 
 async function handleSave() {
@@ -378,6 +405,18 @@ async function handleRegenerate() {
   try {
     const edits = {};
     currentBatchScenes.value.forEach(s => { edits[s.id] = s; });
+
+    // 附带密度反馈，让 Agent ④ 针对性修正
+    if (density.value && !density.value.pass) {
+      const issues = [];
+      for (const d of density.value.low_density_scenes || []) {
+        for (const issue of d.issues || []) {
+          issues.push(`[${d.scene_id}] ${issue.detail}`);
+        }
+      }
+      edits._density_feedback = `密度评分${density.value.average_score}/10。请修复以下问题：\n` + issues.join("\n");
+    }
+
     const data = await store.regenerateBatch(currentViewBatch.value, edits, _tid.value);
     currentBatchScenes.value = deepCopyScenes(data.scenes || []);
     ElMessage.success("已重新生成本批");
