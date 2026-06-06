@@ -74,8 +74,8 @@ python -m pytest tests/ -v  # 确认全部通过
 
 ## 当前状态
 
-- **全 Pipeline 跑通**：90 tests，36 PRs
-- **质量重构已完成**：Agent ④ 分批生成，用户驱动批推进，原文素材+戏剧节拍
+- **全 Pipeline 跑通**：95 tests，45 PRs
+- **质量重构已完成**：Agent ④ 分批生成 + 密度校验 + 暗线显化 + 冲突弧线
 - **用户系统已上线**：JWT 注册/登录 + 项目 CRUD + 创作历史
 - **Neo4j 已激活**：Neo4j Desktop 运行中，密码 `screenplay2026`
 - **环境变量**：`DEEPSEEK_API_KEY` 在系统环境变量
@@ -153,11 +153,15 @@ tests/                  # pytest 按模块分层
 
 | 端点 | 方法 | 功能 |
 |------|------|------|
+| `/api/auth/register` | POST | 注册 |
+| `/api/auth/login` | POST | 登录 |
+| `/api/projects` | GET/POST | 项目列表 / 创建 |
+| `/api/projects/<id>` | GET/PUT/DELETE | 项目详情/更新/删除 |
 | `/api/ping` | GET | 健康检查 |
 | `/api/analyze` | POST | 提交小说，启动 Pipeline |
-| `/api/status/<id>` | GET | 查询 Pipeline 进度 |
-| `/api/screenplay/<id>` | GET | 获取剧本 YAML |
-| `/api/review/<id>` | PUT | 提交元数据修正 |
+| `/api/status/<id>` | GET | 查询进度（含分批状态） |
+| `/api/batch/<id>/<n>` | GET/PUT | 获取/保存批次场景 |
+| `/api/batch/<id>/<n>/regenerate` | POST | 重新生成批次 |
+| `/api/screenplay/<id>` | GET | 获取完整剧本 YAML |
 | `/api/report/<id>` | GET | 获取评估报告 |
-| `/api/kg/<id>` | GET | 获取知识图谱数据 |
-| `/api/export/<id>` | GET | 导出文件 |
+| `/api/export/<id>` | GET | 下载剧本文件 |
