@@ -12,7 +12,7 @@
     </div>
 
     <!-- 分批预览区 -->
-    <div v-if="batchData && batchData.total_batches > 0" class="batch-section">
+    <div v-if="batchData && batchData.total_batches > 0 && !isCompleted" class="batch-section">
       <!-- 人物表 -->
       <el-card v-if="characters.length > 0" class="character-table-card" shadow="hover"
                style="margin-bottom: 24px; background: #faf8f5">
@@ -28,8 +28,8 @@
             style="padding: 8px 14px"
           >
             <strong>{{ c.name }}</strong>
-            <span v-if="c.role === 'protagonist'" style="margin-left: 6px">（主角）</span>
-            <span v-else-if="c.role === 'antagonist'" style="margin-left: 6px">（对手）</span>
+            <span v-if="c.role === 'protagonist'">（主角）</span>
+            <span v-else-if="c.role === 'antagonist'">（对手）</span>
             <br />
             <span style="font-size: 12px; color: #666">{{ c.active_goal || '' }}</span>
           </el-tag>
@@ -76,67 +76,73 @@
             <span style="margin-left: 16px">🕐 {{ scene.time }}</span>
           </div>
 
-          <!-- 时间线：对白与动作交替 -->
+          <!-- 时间线 -->
           <div class="timeline-section">
             <h4>🎭 剧情时间线</h4>
+
+            <div v-if="getTimeline(scene).length === 0" style="color: #ccc; padding: 20px; text-align: center">
+              暂无非对话内容，点击下方按钮添加
+            </div>
+
             <div
               v-for="(item, tIdx) in getTimeline(scene)"
               :key="tIdx"
-              style="margin-bottom: 12px; padding: 10px; border-left: 3px solid #ddd; border-radius: 4px"
-              :style="{ borderLeftColor: item.type === 'dialogue' ? '#C4A089' : '#A8B5A2' }"
+              style="margin-bottom: 10px; padding: 10px 10px 10px 14px; border-left: 3px solid #ddd; border-radius: 4px; background: #fafafa"
+              :style="{ borderLeftColor: itemBorderColor(item.type) }"
             >
-              <!-- 对白条目 -->
-              <div v-if="item.type === 'dialogue'" style="display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap">
-                <el-tag size="small" type="warning" style="margin-right: 4px">💬 对白</el-tag>
-                <span style="font-weight: bold; min-width: 70px">{{ getCharName(item.data.char) }}</span>
-                <el-input
-                  v-model="item.data.emotion"
-                  size="small"
-                  placeholder="情感"
-                  style="width: 100px"
-                />
-                <span>：</span>
-                <el-input
-                  v-model="item.data.line"
-                  size="small"
-                  placeholder="编辑台词..."
-                  style="flex: 1; min-width: 200px"
-                />
-                <span v-if="item.data.to" style="color: #888; white-space: nowrap">→ {{ getCharName(item.data.to) }}</span>
-                <el-button
-                  size="small"
-                  type="danger"
-                  :icon="'Delete'"
-                  circle
-                  @click="deleteTimelineItem(scene, tIdx)"
-                  style="margin-left: auto"
-                >✕</el-button>
+              <!-- 场景转换 -->
+              <div v-if="item.type === 'transition'" style="display: flex; align-items: center; gap: 8px">
+                <el-tag size="small" type="info" style="min-width: 60px; text-align: center">🎥 转场</el-tag>
+                <el-input v-model="item.data" size="small" placeholder="场景转换描述，如：镜头切至庭院 / 张三穿过走廊来到前厅..." style="flex: 1" />
+                <el-button size="small" @click="moveTimelineItem(scene, tIdx, -1)" :disabled="tIdx === 0" circle>↑</el-button>
+                <el-button size="small" @click="moveTimelineItem(scene, tIdx, 1)" :disabled="tIdx === getTimeline(scene).length - 1" circle>↓</el-button>
+                <el-button size="small" type="danger" circle @click="deleteTimelineItem(scene, tIdx)">✕</el-button>
               </div>
 
-              <!-- 动作条目 -->
+              <!-- 对白 -->
+              <div v-else-if="item.type === 'dialogue'" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+                <el-tag size="small" type="warning" style="min-width: 60px; text-align: center">💬 对白</el-tag>
+
+                <el-select v-model="item.data.char" size="small" placeholder="说话者" style="width: 110px" filterable>
+                  <el-option v-for="c in characters" :key="c.id" :label="c.name" :value="c.id" />
+                </el-select>
+
+                <el-input v-model="item.data.emotion" size="small" placeholder="情感" style="width: 90px" />
+
+                <span style="font-weight: bold">：</span>
+
+                <el-input v-model="item.data.line" size="small" placeholder="台词..." style="flex: 1; min-width: 160px" />
+
+                <span style="color: #888; font-size: 12px; white-space: nowrap">→</span>
+
+                <el-select v-model="item.data.to" size="small" placeholder="对话对象" style="width: 110px" clearable filterable>
+                  <el-option v-for="c in characters" :key="c.id" :label="c.name" :value="c.id" />
+                </el-select>
+
+                <el-button size="small" @click="moveTimelineItem(scene, tIdx, -1)" :disabled="tIdx === 0" circle>↑</el-button>
+                <el-button size="small" @click="moveTimelineItem(scene, tIdx, 1)" :disabled="tIdx === getTimeline(scene).length - 1" circle>↓</el-button>
+                <el-button size="small" type="danger" circle @click="deleteTimelineItem(scene, tIdx)">✕</el-button>
+              </div>
+
+              <!-- 动作 -->
               <div v-else style="display: flex; align-items: center; gap: 8px">
-                <el-tag size="small" type="success" style="margin-right: 4px">🎬 动作</el-tag>
-                <el-input
-                  v-model="item.data"
-                  size="small"
-                  placeholder="编辑动作描述..."
-                  style="flex: 1"
-                />
-                <el-button
-                  size="small"
-                  type="danger"
-                  circle
-                  @click="deleteTimelineItem(scene, tIdx)"
-                >✕</el-button>
+                <el-tag size="small" type="success" style="min-width: 60px; text-align: center">🎬 动作</el-tag>
+                <el-input v-model="item.data" size="small" placeholder="动作描述..." style="flex: 1" />
+                <el-button size="small" @click="moveTimelineItem(scene, tIdx, -1)" :disabled="tIdx === 0" circle>↑</el-button>
+                <el-button size="small" @click="moveTimelineItem(scene, tIdx, 1)" :disabled="tIdx === getTimeline(scene).length - 1" circle>↓</el-button>
+                <el-button size="small" type="danger" circle @click="deleteTimelineItem(scene, tIdx)">✕</el-button>
               </div>
             </div>
 
-            <div style="display: flex; gap: 8px; margin-top: 8px">
+            <div style="display: flex; gap: 8px; margin-top: 12px">
               <el-button size="small" type="primary" text @click="addTimelineItem(scene, 'dialogue')">
-                + 添加对白
+                + 对白
               </el-button>
               <el-button size="small" type="success" text @click="addTimelineItem(scene, 'action')">
-                + 添加动作
+                + 动作
+              </el-button>
+              <el-button size="small" type="info" text @click="addTimelineItem(scene, 'transition')">
+                + 转场描述
               </el-button>
             </div>
           </div>
@@ -157,7 +163,7 @@
       </div>
     </div>
 
-    <!-- 完成状态：剧本已生成，可下载 -->
+    <!-- 完成状态 -->
     <div v-if="isCompleted" class="completion-section">
       <el-result icon="success" title="剧本生成完成！" sub-title="所有批次已确认，剧本已组装并校验完成">
         <template #extra>
@@ -168,19 +174,15 @@
               <el-statistic title="质量评分" :value="qualityScore" suffix="/ 10" />
             </div>
             <div style="display: flex; gap: 16px">
-              <el-button type="primary" size="large" @click="downloadYaml">
-                📥 下载剧本 YAML
-              </el-button>
-              <el-button size="large" @click="downloadReport">
-                📄 下载评估报告
-              </el-button>
+              <el-button type="primary" size="large" @click="downloadYaml">📥 下载剧本 YAML</el-button>
+              <el-button size="large" @click="downloadReport">📄 下载评估报告</el-button>
             </div>
           </div>
         </template>
       </el-result>
     </div>
 
-    <!-- 未开始状态 -->
+    <!-- 未开始 -->
     <div v-if="!phase1Active && !isCompleted && (!batchData || batchData.total_batches === 0)" class="empty-state">
       <p>等待任务启动...</p>
     </div>
@@ -203,21 +205,14 @@ const currentBatchScenes = ref([]);
 const regenerating = ref(false);
 const saving = ref(false);
 
-// 人物列表（从 phase1_output 获取）
-const characters = computed(() => {
-  return store.phase1Output?.characters || [];
-});
+const characters = computed(() => store.phase1Output?.characters || []);
 
-// 人物名映射：char_001 → 张三
 const charNameMap = computed(() => {
   const map = {};
   for (const c of characters.value) {
     map[c.id] = c.name;
-    // 别名也映射
     if (c.aliases) {
-      for (const alias of c.aliases) {
-        map[alias] = c.name;
-      }
+      for (const alias of c.aliases) map[alias] = c.name;
     }
   }
   return map;
@@ -227,6 +222,25 @@ function getCharName(charId) {
   if (!charId) return "";
   return charNameMap.value[charId] || charId;
 }
+
+function itemBorderColor(type) {
+  if (type === "dialogue") return "#E6A23C";
+  if (type === "action") return "#67C23A";
+  if (type === "transition") return "#909399";
+  return "#ddd";
+}
+
+const isCompleted = computed(() => store.status === "COMPLETED");
+
+const totalScenesCount = computed(() => {
+  const batches = batchData.value?.batches || [];
+  return batches.reduce((sum, b) => sum + b.length, 0);
+});
+
+const qualityScore = computed(() => {
+  const p3 = store.phase3Output;
+  return p3?.weighted_total != null ? p3.weighted_total : "?";
+});
 
 const phase1Active = computed(() => {
   const s = store.status;
@@ -257,31 +271,38 @@ function totalSceneIndex(idx) {
   return total + idx + 1;
 }
 
-// 将场景的 dialogues 和 actions 合并为交替的时间线
+// 时间线：保持原始顺序，不做强制交替
+// 首次加载时从 dialogues + actions + transitions 按序合并
 function getTimeline(scene) {
   if (!scene._timeline) {
     const timeline = [];
     const dialogues = scene.dialogues || [];
     const actions = scene.actions || [];
-    const maxLen = Math.max(dialogues.length, actions.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (i < dialogues.length) {
-        timeline.push({ type: "dialogue", data: dialogues[i] });
-      }
-      if (i < actions.length) {
-        timeline.push({ type: "action", data: actions[i] });
-      }
+    const transitions = scene.transitions || [];
+
+    // 对话数组：每项 {char, line, emotion, action, to, mode}
+    for (const d of dialogues) {
+      timeline.push({ type: "dialogue", data: { ...d } });
     }
+    // 动作数组：每项是字符串
+    for (const a of actions) {
+      timeline.push({ type: "action", data: typeof a === "string" ? a : (a.description || "") });
+    }
+    // 转场数组：每项是字符串
+    for (const t of transitions) {
+      timeline.push({ type: "transition", data: typeof t === "string" ? t : (t.description || "") });
+    }
+
     scene._timeline = timeline;
   }
   return scene._timeline;
 }
 
-// 重建时间线（增删后调用）
 function rebuildTimeline(scene) {
   const timeline = scene._timeline || [];
   scene.dialogues = timeline.filter(t => t.type === "dialogue").map(t => t.data);
   scene.actions = timeline.filter(t => t.type === "action").map(t => t.data);
+  scene.transitions = timeline.filter(t => t.type === "transition").map(t => t.data);
   delete scene._timeline;
 }
 
@@ -292,8 +313,10 @@ function addTimelineItem(scene, type) {
       type: "dialogue",
       data: { char: "", line: "", emotion: "", action: "", to: "", mode: "on_screen" },
     });
-  } else {
+  } else if (type === "action") {
     scene._timeline.push({ type: "action", data: "" });
+  } else if (type === "transition") {
+    scene._timeline.push({ type: "transition", data: "" });
   }
 }
 
@@ -302,40 +325,61 @@ function deleteTimelineItem(scene, tIdx) {
   scene._timeline.splice(tIdx, 1);
 }
 
-async function switchBatch(n) {
-  // 切换前保存当前批的时间线修改
-  if (currentBatchScenes.value.length > 0) {
-    for (const scene of currentBatchScenes.value) {
-      if (scene._timeline) rebuildTimeline(scene);
-    }
-  }
+function moveTimelineItem(scene, tIdx, direction) {
+  if (!scene._timeline) return;
+  const arr = scene._timeline;
+  const newIdx = tIdx + direction;
+  if (newIdx < 0 || newIdx >= arr.length) return;
+  [arr[tIdx], arr[newIdx]] = [arr[newIdx], arr[tIdx]];
+}
 
+function syncTimeline(scene) {
+  if (scene._timeline) rebuildTimeline(scene);
+}
+
+function deepCopyScenes(scenes) {
+  return JSON.parse(JSON.stringify(scenes));
+}
+
+async function switchBatch(n) {
+  if (currentBatchScenes.value.length > 0) {
+    for (const scene of currentBatchScenes.value) syncTimeline(scene);
+  }
   currentViewBatch.value = n;
   const results = batchData.value?.batch_results || [];
   if (results[n - 1]) {
-    currentBatchScenes.value = JSON.parse(JSON.stringify(results[n - 1].scenes || []));
+    currentBatchScenes.value = deepCopyScenes(results[n - 1].scenes || []);
     return;
   }
   try {
     const data = await store.fetchBatch(n, _tid.value);
-    currentBatchScenes.value = JSON.parse(JSON.stringify(data.scenes || []));
+    currentBatchScenes.value = deepCopyScenes(data.scenes || []);
   } catch (e) {
     ElMessage.error("加载批次失败");
   }
 }
 
-async function handleRegenerate() {
-  // 先同步时间线到原始数据
-  for (const scene of currentBatchScenes.value) {
-    if (scene._timeline) rebuildTimeline(scene);
+async function handleSave() {
+  for (const scene of currentBatchScenes.value) syncTimeline(scene);
+  saving.value = true;
+  try {
+    await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
+    ElMessage.success("已保存");
+  } catch (e) {
+    ElMessage.error("保存失败: " + (e.response?.data?.error || e.message));
+  } finally {
+    saving.value = false;
   }
+}
 
+async function handleRegenerate() {
+  for (const scene of currentBatchScenes.value) syncTimeline(scene);
   regenerating.value = true;
   try {
     const edits = {};
     currentBatchScenes.value.forEach(s => { edits[s.id] = s; });
     const data = await store.regenerateBatch(currentViewBatch.value, edits, _tid.value);
-    currentBatchScenes.value = JSON.parse(JSON.stringify(data.scenes || []));
+    currentBatchScenes.value = deepCopyScenes(data.scenes || []);
     ElMessage.success("已重新生成本批");
   } catch (e) {
     ElMessage.error("重新生成失败: " + (e.response?.data?.error || e.message));
@@ -344,18 +388,23 @@ async function handleRegenerate() {
   }
 }
 
-const isCompleted = computed(() => store.status === "COMPLETED");
-
-const totalScenesCount = computed(() => {
-  const batches = batchData.value?.batches || [];
-  return batches.reduce((sum, b) => sum + b.length, 0);
-});
-
-const qualityScore = computed(() => {
-  const p3 = store.phase3Output;
-  if (!p3) return "?";
-  return p3.weighted_total != null ? p3.weighted_total : "?";
-});
+async function handleConfirm() {
+  for (const scene of currentBatchScenes.value) syncTimeline(scene);
+  saving.value = true;
+  try {
+    await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
+    ElMessage.success("已保存");
+    await refreshStatus();
+    if (store.status === "COMPLETED") return;
+    if (currentViewBatch.value < (batchData.value?.total_batches || 0)) {
+      switchBatch(currentViewBatch.value + 1);
+    }
+  } catch (e) {
+    ElMessage.error("保存失败: " + (e.response?.data?.error || e.message));
+  } finally {
+    saving.value = false;
+  }
+}
 
 function downloadYaml() {
   window.open(`/api/export/${_tid.value}`, "_blank");
@@ -377,65 +426,16 @@ async function downloadReport() {
   }
 }
 
-async function handleSave() {
-  for (const scene of currentBatchScenes.value) {
-    if (scene._timeline) rebuildTimeline(scene);
-  }
-  saving.value = true;
-  try {
-    await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
-    ElMessage.success("已保存");
-  } catch (e) {
-    ElMessage.error("保存失败: " + (e.response?.data?.error || e.message));
-  } finally {
-    saving.value = false;
-  }
-}
-
-async function handleConfirm() {
-  // 先同步时间线到原始数据
-  for (const scene of currentBatchScenes.value) {
-    if (scene._timeline) rebuildTimeline(scene);
-  }
-
-  saving.value = true;
-  try {
-    await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
-    ElMessage.success("已保存");
-    await refreshStatus();
-    if (store.status === "COMPLETED") {
-      return;
-    }
-    if (currentViewBatch.value < (batchData.value?.total_batches || 0)) {
-      switchBatch(currentViewBatch.value + 1);
-    }
-  } catch (e) {
-    ElMessage.error("保存失败: " + (e.response?.data?.error || e.message));
-  } finally {
-    saving.value = false;
-  }
-}
-
-// 定时轮询状态
 let pollTimer = null;
 
 onMounted(async () => {
   store.setTaskId(_tid.value);
-
-  try {
-    await store.fetchPhase1(_tid.value);
-  } catch (e) {
-    // 忽略
-  }
-
+  try { await store.fetchPhase1(_tid.value); } catch (e) { /* 忽略 */ }
   await refreshStatus();
-
-  // 每 5 秒轮询一次状态（直到完成）
   pollTimer = setInterval(async () => {
     await store.pollStatus();
     if (store.status === "COMPLETED") {
       clearInterval(pollTimer);
-      // 加载完成数据
       await refreshStatus();
     }
   }, 5000);
@@ -445,30 +445,17 @@ async function refreshStatus() {
   await store.pollStatus();
   const resp = await fetch(`/api/status/${_tid.value}`);
   const data = await resp.json();
-  if (data.batch_data) {
-    batchData.value = data.batch_data;
-  } else if (data.total_batches) {
-    batchData.value = data;
-  }
+  if (data.batch_data) batchData.value = data.batch_data;
+  else if (data.total_batches) batchData.value = data;
   if (batchData.value?.current_batch > 0 && !isCompleted.value) {
     switchBatch(batchData.value.current_batch);
   }
-  // 加载 phase3 质量评估数据
-  if (data.phase3_output) {
-    store.phase3Output = data.phase3_output;
-  }
+  if (data.phase3_output) store.phase3Output = data.phase3_output;
 }
 </script>
 
 <style scoped>
-.character-table-card {
-  border: 1px solid #e8e0d5;
-}
-.timeline-section h4 {
-  margin-bottom: 12px;
-  color: #555;
-}
-.timeline-section {
-  margin-top: 8px;
-}
+.character-table-card { border: 1px solid #e8e0d5; }
+.timeline-section h4 { margin-bottom: 12px; color: #555; }
+.timeline-section { margin-top: 8px; }
 </style>
