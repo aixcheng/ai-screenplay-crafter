@@ -167,6 +167,13 @@ class Orchestrator:
         save_phase_output(task_id, "phase3", phase3_output)
         update_status(task_id, TaskStatus.COMPLETED)
 
+        # 同步更新关联项目的状态为 completed
+        try:
+            from backend.models.project import update_project_by_task
+            update_project_by_task(task_id, status="completed")
+        except Exception as e:
+            print(f"[Orchestrator] 更新项目状态失败: {e}")
+
     # ── 以下方法保持不变 ──
 
     def _run_phase1(self, novel_text: str) -> dict:

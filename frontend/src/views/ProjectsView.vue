@@ -37,13 +37,20 @@
             </p>
           </div>
           <div style="display: flex; gap: 8px; align-items: center">
-            <el-button v-if="p.task_id && p.status !== 'completed'"
+            <!-- 已完成：查看剧本 -->
+            <el-button v-if="p.status === 'completed' && p.task_id"
+                       type="success" size="small" @click="viewScreenplay(p)">
+              查看剧本
+            </el-button>
+            <!-- 进行中：继续创作 -->
+            <el-button v-else-if="p.task_id"
                        type="primary" size="small" @click="continueProject(p)">
               继续创作
             </el-button>
-            <el-button v-if="p.status === 'completed' && p.task_id"
-                       size="small" @click="viewScreenplay(p)">
-              查看剧本
+            <!-- 草稿：开始创作（去提交小说） -->
+            <el-button v-else
+                       type="primary" size="small" @click="startProject(p)">
+              开始创作
             </el-button>
             <el-button size="small" text type="danger" @click="deleteProject(p)">删除</el-button>
           </div>
@@ -83,6 +90,10 @@ async function loadProjects() {
       router.push("/login");
     }
   }
+}
+
+function startProject(p) {
+  router.push(`/projects/${p.id}/submit`);
 }
 
 function continueProject(p) {
