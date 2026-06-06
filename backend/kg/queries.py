@@ -64,12 +64,45 @@ class KGQueries:
             """)
             return [record.data() for record in result]
 
+    def check_arc_gap(self) -> list[dict]:
+        """查询 5: 弧光断层检测 — 相邻 ArcEvent 之间是否有场景体现转变"""
+        with self.driver.session() as session:
+            result = session.run("""
+                MATCH (p:Person)-[:UNDERGOES]->(ae1:ArcEvent)
+                MATCH (p)-[:UNDERGOES]->(ae2:ArcEvent)
+                WHERE ae1.chapter < ae2.chapter
+                AND NOT EXISTS {
+                    MATCH (ae1)-[:CAUSED_BY]->(ae2)
+                }
+                RETURN p.name AS character,
+                       ae1.chapter AS from_chapter,
+                       ae2.chapter AS to_chapter,
+                       ae1.after_state AS from_state,
+                       ae2.before_state AS to_state,
+                       '弧光断层：缺少中间场景体现转变' AS warning
+                LIMIT 20
+            """)
+            return [record.data() for record in result]
+
+    def check_dialogue_character_consistency(self) -> list[dict]:
+        """查询 6: 对话角色一致性"""
+        with self.driver.session() as session:
+            result = session.run("""
+                MATCH (p:Person)-[a:APPEARS_IN]->(s:Scene)
+                RETURN p.name AS character, s.id AS scene_id,
+                       a.role AS appear_role
+                LIMIT 20
+            """)
+            return [record.data() for record in result]
+
     def run_all_checks(self) -> dict:
         return {
             "position_relationship": self.check_position_relationship_consistency(),
             "arc_coverage": self.check_arc_coverage(),
             "theme_coverage": self.check_theme_coverage(),
             "chekhovs_gun": self.check_chekhovs_gun(),
+            "arc_gap": self.check_arc_gap(),
+            "dialogue_character_consistency": self.check_dialogue_character_consistency(),
         }
 
     def close(self):

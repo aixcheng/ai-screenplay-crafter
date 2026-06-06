@@ -57,7 +57,7 @@ class TestKGBuilder:
 
 class TestKGQueries:
     @patch("backend.kg.queries.GraphDatabase.driver")
-    def test_run_all_checks_structure(self, mock_driver):
+    def test_run_all_checks_has_6_queries(self, mock_driver):
         mock_session = MagicMock()
         mock_session.run.return_value = []
         mock_driver.return_value.session.return_value.__enter__.return_value = mock_session
@@ -66,7 +66,10 @@ class TestKGQueries:
         queries.driver = mock_driver.return_value
         result = queries.run_all_checks()
 
+        assert len(result) == 6
         assert "position_relationship" in result
         assert "arc_coverage" in result
         assert "theme_coverage" in result
         assert "chekhovs_gun" in result
+        assert "arc_gap" in result
+        assert "dialogue_character_consistency" in result
