@@ -1,30 +1,28 @@
 """认证 API 测试"""
 import pytest
+import tempfile
+import shutil
+from pathlib import Path
 from backend.app import create_app
+from backend.config import Config
 
 
 @pytest.fixture
-def app():
-    import tempfile
-    import os
-    from pathlib import Path
+def client():
     tmp = Path(tempfile.mkdtemp())
-    os.environ["DATA_DIR"] = str(tmp)
+    original = Config.DATA_DIR
+    Config.DATA_DIR = tmp
     app = create_app()
     app.config["TESTING"] = True
-    return app
-
-
-@pytest.fixture
-def client(app):
-    return app.test_client()
+    yield app.test_client()
+    Config.DATA_DIR = original
+    shutil.rmtree(tmp, ignore_errors=True)
 
 
 class TestAuth:
     def test_register_creates_user(self, client):
         resp = client.post("/api/auth/register", json={
-            "username": "testuser",
-            "password": "test1234",
+            "username": "testuser", "password": "test1234",
         })
         assert resp.status_code == 201
         data = resp.get_json()
