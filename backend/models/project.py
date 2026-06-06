@@ -115,6 +115,22 @@ def delete_project(project_id: int, user_id: int) -> bool:
     return deleted
 
 
+def update_project_by_task(task_id: str, **kwargs) -> dict | None:
+    """通过 task_id 查找项目并更新"""
+    init_projects_table()
+    conn = sqlite3.connect(str(get_db_path()))
+    row = conn.execute(
+        "SELECT id, user_id FROM projects WHERE task_id = ?", (task_id,)
+    ).fetchone()
+    if row is None:
+        conn.close()
+        return None
+
+    project_id, user_id = row[0], row[1]
+    conn.close()
+    return update_project(project_id, user_id, **kwargs)
+
+
 def _row_to_dict(row: tuple) -> dict:
     return {
         "id": row[0], "user_id": row[1], "name": row[2], "notes": row[3],
