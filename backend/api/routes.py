@@ -1,6 +1,6 @@
 """REST API 路由 — 共 7 个端点"""
 from flask import Blueprint, request, jsonify
-from backend.models.task import create_task, get_task
+from backend.models.task import create_task, get_task, save_batch_data
 
 api_bp = Blueprint("api", __name__)
 
@@ -36,7 +36,17 @@ def task_status(task_id):
     task = get_task(task_id)
     if task is None:
         return jsonify({"error": "任务不存在"}), 404
-    return jsonify(task)
+
+    batch_data = task.get("batch_data") or {}
+    result = dict(task)
+    result["current_batch"] = batch_data.get("current_batch", 0)
+    result["total_batches"] = batch_data.get("total_batches", 0)
+    result["batch_status"] = (
+        batch_data.get("batch_statuses", [""])[batch_data.get("current_batch", 1) - 1]
+        if batch_data.get("batch_statuses") and batch_data.get("current_batch", 0) > 0
+        else "none"
+    )
+    return jsonify(result)
 
 
 @api_bp.route("/screenplay/<task_id>", methods=["GET"])
@@ -135,6 +145,114 @@ def get_kg(task_id):
 
     except Exception as e:
         return jsonify({"nodes": [], "edges": [], "error": str(e)})
+
+
+@api_bp.route("/batch/<task_id>/<int:batch_num>", methods=["GET"])
+def get_batch(task_id, batch_num):
+    """获取第 N 批的生成结果"""
+    task = get_task(task_id)
+    if task is None:
+        return jsonify({"error": "任务不存在"}), 404
+
+    batch_data = task.get("batch_data")
+    if batch_data is None:
+        return jsonify({"error": "分批数据尚未生成"}), 400
+
+    batch_results = batch_data.get("batch_results", [])
+    batch_idx = batch_num - 1
+
+    if batch_idx < 0 or batch_idx >= len(batch_results):
+        return jsonify({"error": f"批次 {batch_num} 不存在（共 {len(batch_results)} 批）"}), 404
+
+    return jsonify({
+        "task_id": task_id,
+        "batch_num": batch_num,
+        "total_batches": batch_data.get("total_batches", 0),
+        "status": batch_data.get("batch_statuses", [""])[batch_idx] if batch_idx < len(batch_data.get("batch_statuses", [])) else "unknown",
+        "scenes": batch_results[batch_idx].get("scenes", []),
+    })
+
+
+@api_bp.route("/batch/<task_id>/<int:batch_num>", methods=["PUT"])
+def update_batch(task_id, batch_num):
+    """保存用户编辑后的场景（"确认保存"操作）"""
+    task = get_task(task_id)
+    if task is None:
+        return jsonify({"error": "任务不存在"}), 404
+
+    data = request.get_json()
+    if not data or "scenes" not in data:
+        return jsonify({"error": "缺少 scenes 字段"}), 400
+
+    batch_data = task.get("batch_data")
+    if batch_data is None:
+        return jsonify({"error": "分批数据尚未生成"}), 400
+
+    batch_idx = batch_num - 1
+    batch_results = batch_data.get("batch_results", [])
+    if batch_idx < 0 or batch_idx >= len(batch_results):
+        return jsonify({"error": f"批次 {batch_num} 不存在"}), 404
+
+    batch_results[batch_idx] = {"scenes": data["scenes"]}
+    batch_data["batch_results"] = batch_results
+    batch_data["batch_statuses"][batch_idx] = "user_confirmed"
+
+    save_batch_data(task_id, batch_data)
+
+    all_confirmed = all(
+        s in ("user_confirmed", "awaiting_review")
+        for s in batch_data.get("batch_statuses", [])
+    )
+    if all_confirmed:
+        from backend.models.task import update_status, TaskStatus
+        update_status(task_id, TaskStatus.PHASE2_BATCHES_DONE)
+
+    return jsonify({"status": "ok", "message": f"第 {batch_num} 批已保存"})
+
+
+@api_bp.route("/batch/<task_id>/<int:batch_num>/regenerate", methods=["POST"])
+def regenerate_batch(task_id, batch_num):
+    """以用户编辑后的内容为参考，重新生成当前批"""
+    task = get_task(task_id)
+    if task is None:
+        return jsonify({"error": "任务不存在"}), 404
+
+    batch_data = task.get("batch_data")
+    if batch_data is None:
+        return jsonify({"error": "分批数据尚未生成"}), 400
+
+    batch_idx = batch_num - 1
+    if batch_idx < 0 or batch_idx >= batch_data.get("total_batches", 0):
+        return jsonify({"error": f"批次 {batch_num} 不存在"}), 404
+
+    data = request.get_json() or {}
+    user_edits = data.get("edits", {})
+
+    batch_scene_ids = batch_data.get("batches", [])[batch_idx]
+    phase1 = task.get("phase1_output") or {}
+    all_scenes = phase1.get("scenes", [])
+    batch_scenes = [s for s in all_scenes if s["id"] in batch_scene_ids]
+
+    prev_state = {}
+    if batch_idx > 0:
+        prev_state = {"completed_arc_events": {}}
+
+    from backend.orchestrator import Orchestrator
+    orch = Orchestrator()
+    result = orch._run_batch(batch_scenes, phase1, prev_state, user_edits)
+
+    batch_results = batch_data.get("batch_results", [])
+    if batch_idx < len(batch_results):
+        batch_results[batch_idx] = result
+    batch_data["batch_results"] = batch_results
+    batch_data["batch_statuses"][batch_idx] = "awaiting_review"
+    save_batch_data(task_id, batch_data)
+
+    return jsonify({
+        "task_id": task_id,
+        "batch_num": batch_num,
+        "scenes": result.get("scenes", []),
+    })
 
 
 @api_bp.route("/export/<task_id>", methods=["GET"])

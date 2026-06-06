@@ -57,3 +57,63 @@ class TestAPIRoutes:
         task_id = create_resp.get_json()["id"]
         resp = client.get(f"/api/screenplay/{task_id}")
         assert resp.status_code == 400
+
+
+class TestBatchEndpoints:
+    def test_get_batch_returns_scenes(self, client):
+        from backend.models.task import create_task, update_status, save_batch_data
+        task = create_task("测试", 3)
+        update_status(task["id"], "PHASE1_RUNNING")
+        update_status(task["id"], "PHASE1_DONE")
+
+        batch_data = {
+            "batches": [["s1_1"]],
+            "current_batch": 1,
+            "total_batches": 1,
+            "batch_results": [{"scenes": [
+                {"id": "s1_1", "location": "祠堂", "time": "深夜",
+                 "atmosphere": "压抑", "dialogues": [], "actions": [], "transition": ""}
+            ]}],
+            "batch_statuses": ["awaiting_review"],
+        }
+        save_batch_data(task["id"], batch_data)
+
+        resp = client.get(f"/api/batch/{task['id']}/1")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert len(data["scenes"]) == 1
+        assert data["batch_num"] == 1
+
+    def test_get_batch_404_for_invalid_batch(self, client):
+        from backend.models.task import create_task, update_status, save_batch_data
+        task = create_task("测试", 3)
+        update_status(task["id"], "PHASE1_RUNNING")
+        update_status(task["id"], "PHASE1_DONE")
+        save_batch_data(task["id"], {
+            "batches": [["s1_1"]],
+            "total_batches": 1,
+            "batch_results": [{"scenes": []}],
+            "batch_statuses": ["awaiting_review"],
+        })
+        resp = client.get(f"/api/batch/{task['id']}/99")
+        assert resp.status_code == 404
+
+    def test_update_batch_saves_edits(self, client):
+        from backend.models.task import create_task, update_status, save_batch_data
+        task = create_task("测试", 3)
+        update_status(task["id"], "PHASE1_RUNNING")
+        update_status(task["id"], "PHASE1_DONE")
+
+        batch_data = {
+            "batches": [["s1_1"]],
+            "current_batch": 1,
+            "total_batches": 1,
+            "batch_results": [{"scenes": []}],
+            "batch_statuses": ["awaiting_review"],
+        }
+        save_batch_data(task["id"], batch_data)
+
+        edited = [{"id": "s1_1", "dialogues": [{"line": "用户编辑的台词"}]}]
+        resp = client.put(f"/api/batch/{task['id']}/1", json={"scenes": edited})
+        assert resp.status_code == 200
+        assert "已保存" in resp.get_json()["message"]
