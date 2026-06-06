@@ -19,3 +19,4 @@ class Config:
     LLM_TEMPERATURE_ANALYSIS = 0.3   # Phase 1: low creativity, high precision
     LLM_TEMPERATURE_GENERATION = 0.7 # Phase 2: moderate creativity
     LLM_TEMPERATURE_REVIEW = 0.2     # Phase 3: low creativity, high consistency
+    BATCH_MAX_CHARS = 20000  # 每批最大字符数，可按模型 context 大小调节
