@@ -1,16 +1,6 @@
 """Orchestrator 集成测试"""
-import sys
 import pytest
 from unittest.mock import patch, MagicMock
-
-# ── 预置 mock 模块，使 screenplay_generator / staging_engine 可被 import ──
-# PR1+2+3 模块（batch_builder, batch_context）尚未合并到 master，
-# 因此对应 Agent 模块在导入时会失败。此处将依赖模块注入 sys.modules，
-# 使 @patch 能够解析模块路径。
-_mock_batch_context = MagicMock()
-_mock_batch_context.build_batch_context = MagicMock(return_value={})
-sys.modules["backend.utils.batch_context"] = _mock_batch_context
-sys.modules["backend.utils.batch_builder"] = MagicMock()
 
 from backend.orchestrator import Orchestrator
 
