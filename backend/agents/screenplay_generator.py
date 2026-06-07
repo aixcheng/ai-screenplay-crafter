@@ -71,7 +71,9 @@ scenes:
       - {char: "char_001", line: "口语化台词", emotion: "情感", action: "动作描述", to: "char_002", mode: on_screen}
     actions:
       - "张三转身，手按在剑柄上"
-    transition: "切至"
+    transition: "张三推开祠堂大门走进雪中——从昏暗的室内到明亮的雪地，紧张感随冷空气消散"
+
+注意：transition 必须包含三要素——空间变化（从哪到哪）、氛围变化（情绪如何转变）、因果联系（为什么此刻转换）。禁止只写"切至"。
 
 只输出 YAML，不要 markdown 包裹。"""
 

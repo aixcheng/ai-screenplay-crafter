@@ -126,10 +126,15 @@ class Orchestrator:
             self._generate_batch(task_id, current, batches, phase1_output)
             return {"status": "batch_generated", "batch_num": current + 1}
         else:
-            # 全部完成
+            # 全部完成 — staging+Phase3 在后台执行，避免阻塞用户
             update_status(task_id, TaskStatus.PHASE2_BATCHES_DONE)
             all_results = batch_data.get("batch_results", [])
-            self._finalize(task_id, [r for r in all_results if r is not None], phase1_output)
+            clean_results = [r for r in all_results if r is not None]
+            threading.Thread(
+                target=self._finalize,
+                args=(task_id, clean_results, phase1_output),
+                daemon=True,
+            ).start()
             return {"status": "completed"}
 
     def regenerate_batch(self, task_id: str, batch_num: int, user_edits: dict = None):

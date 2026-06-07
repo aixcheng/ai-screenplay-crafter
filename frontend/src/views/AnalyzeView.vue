@@ -445,16 +445,34 @@ async function handleRegenerate() {
 async function handleConfirm() {
   for (const scene of currentBatchScenes.value) syncTimeline(scene);
   saving.value = true;
+
   try {
     const resp = await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
-    ElMessage.success("已保存");
-    await refreshStatus();
 
-    // Pipeline 已完成
-    if (store.status === "COMPLETED" || resp?.next === "completed") {
+    // Pipeline 已完成 → 轮询等待 staging+Phase3 完成
+    if (resp?.next === "completed") {
+      ElMessage.success("正在生成最终剧本和评估报告...");
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        await store.pollStatus();
+        if (store.status === "COMPLETED") {
+          await refreshStatus();
+          ElMessage.success("剧本创作完成！");
+          return;
+        }
+      }
+      ElMessage.warning("生成超时，请刷新页面查看");
+      return;
+    }
+
+    if (store.status === "COMPLETED") {
+      ElMessage.success("剧本创作完成！");
       await refreshStatus();
       return;
     }
+
+    ElMessage.success("已保存");
+    await refreshStatus();
 
     // 后端生成了下一批
     const nextBatch = resp?.next_batch;
