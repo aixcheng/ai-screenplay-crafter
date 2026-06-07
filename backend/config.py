@@ -13,6 +13,8 @@ class Config:
     NEO4J_URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
     NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
     NEO4J_PASSWORD = os.environ["NEO4J_PASSWORD1"]  # 必须设置，不提供默认值
+    JWT_SECRET = os.environ["JWT_SECRET"]  # 必须设置，不提供默认值
+    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000")
     DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
     MAX_RETRIES = 3
     RETRY_BASE_DELAY = 2  # seconds, exponential backoff
@@ -20,4 +22,3 @@ class Config:
     LLM_TEMPERATURE_GENERATION = 0.7 # Phase 2: moderate creativity
     LLM_TEMPERATURE_REVIEW = 0.2     # Phase 3: low creativity, high consistency
     BATCH_MAX_CHARS = 20000  # 每批最大字符数，可按模型 context 大小调节
-    JWT_SECRET = os.environ["JWT_SECRET"]  # 必须设置，不提供默认值

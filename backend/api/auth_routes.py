@@ -2,11 +2,13 @@
 from flask import Blueprint, request, jsonify, g
 from backend.models.user import create_user, verify_user, get_user_by_id
 from backend.auth import create_token, login_required
+from backend.utils.rate_limit import rate_limit
 
 auth_bp = Blueprint("auth", __name__)
 
 
 @auth_bp.route("/auth/register", methods=["POST"])
+@rate_limit(max_calls=3, per_seconds=60)
 def register():
     """注册新用户"""
     data = request.get_json()
@@ -30,6 +32,7 @@ def register():
 
 
 @auth_bp.route("/auth/login", methods=["POST"])
+@rate_limit(max_calls=5, per_seconds=60)
 def login():
     """用户登录"""
     data = request.get_json()

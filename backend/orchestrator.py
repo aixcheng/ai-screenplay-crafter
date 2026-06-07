@@ -1,7 +1,10 @@
 """Pipeline 编排器 — 协调 6 个 Agent 的三阶段执行"""
+import logging
 import threading
 from backend.config import Config
 from backend.models.task import get_task, update_status, save_phase_output, save_batch_data, TaskStatus
+
+logger = logging.getLogger(__name__)
 
 
 class Orchestrator:
@@ -32,7 +35,7 @@ class Orchestrator:
                 kg.build(phase1_output)
                 kg.close()
             except Exception as e:
-                print(f"[KG] Build failed: {e}")
+                logger.error("KG build failed: %s", e)
 
             # 构建分批
             from backend.utils.batch_builder import build_batches
@@ -186,7 +189,7 @@ class Orchestrator:
             from backend.models.project import update_project_by_task
             update_project_by_task(task_id, status="completed")
         except Exception as e:
-            print(f"[Orchestrator] 更新项目状态失败: {e}")
+            logger.error("更新项目状态失败: %s", e)
 
     # ── 以下方法保持不变 ──
 

@@ -1,9 +1,12 @@
 """REST API 路由 — 共 7 个端点"""
+import logging
 from urllib.parse import quote
 
 from flask import Blueprint, request, jsonify, Response
 from backend.models.task import create_task, get_task, save_batch_data, TaskStatus
+from backend.utils.rate_limit import rate_limit
 
+logger = logging.getLogger(__name__)
 api_bp = Blueprint("api", __name__)
 
 
@@ -13,6 +16,7 @@ def ping():
 
 
 @api_bp.route("/analyze", methods=["POST"])
+@rate_limit(max_calls=2, per_seconds=60)
 def analyze():
     data = request.get_json()
     if not data or "content" not in data:
@@ -51,6 +55,47 @@ def task_status(task_id):
     return jsonify(result)
 
 
+@api_bp.route("/status/<task_id>/stream", methods=["GET"])
+def task_status_stream(task_id):
+    """SSE 端点：实时推送任务状态变化"""
+    import json
+    import time as _time
+
+    def generate():
+        last_status = None
+        for _ in range(120):  # 最多 2 分钟
+            task = get_task(task_id)
+            if task is None:
+                yield f"event: error\ndata: {json.dumps({'error': '任务不存在'})}\n\n"
+                return
+
+            current_status = task["status"]
+            batch_data = task.get("batch_data") or {}
+            payload = {
+                "status": current_status,
+                "current_batch": batch_data.get("current_batch", 0),
+                "total_batches": batch_data.get("total_batches", 0),
+                "batch_statuses": batch_data.get("batch_statuses", []),
+            }
+            if current_status != last_status:
+                yield f"data: {json.dumps(payload)}\n\n"
+                last_status = current_status
+
+            if current_status in ("COMPLETED", "FAILED"):
+                return
+
+            _time.sleep(2)
+
+    return Response(
+        generate(),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @api_bp.route("/screenplay/<task_id>", methods=["GET"])
 def get_screenplay(task_id):
     task = get_task(task_id)
@@ -87,6 +132,7 @@ def get_kg(task_id):
     if task is None:
         return jsonify({"error": "任务不存在"}), 404
 
+    driver = None
     try:
         from neo4j import GraphDatabase
         from backend.config import Config
@@ -142,11 +188,14 @@ def get_kg(task_id):
                     "strength": record.get("strength", 0) or 0,
                 })
 
-        driver.close()
         return jsonify({"nodes": nodes, "edges": edges})
 
     except Exception as e:
+        logger.error("KG query failed: %s", e)
         return jsonify({"nodes": [], "edges": [], "error": str(e)})
+    finally:
+        if driver is not None:
+            driver.close()
 
 
 @api_bp.route("/batch/<task_id>/<int:batch_num>", methods=["GET"])
