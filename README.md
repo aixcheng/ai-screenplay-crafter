@@ -2,7 +2,7 @@
 
 > 小说→剧本 AI 辅助创作工具。6 Agent 协作，三阶段 Pipeline，分批预览编辑，用户项目管理。
 
-[![Tests](https://img.shields.io/badge/tests-90%20passed-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-95%20passed-brightgreen)](tests/)
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://python.org)
 [![Vue](https://img.shields.io/badge/vue-3.x-42b883)](https://vuejs.org)
 [![Neo4j](https://img.shields.io/badge/neo4j-5.x-008cc1)](https://neo4j.com)
@@ -40,7 +40,8 @@
 | 🕸️ | 8节点知识图谱 | Neo4j + 6条Cypher校验查询 |
 | 🤖 | 6 Agent 协作 | 分析→生成→校验三阶段 |
 | 📊 | 7维质量评分 | LLM-as-Judge 自动评估 |
-| 📝 | 分批交互编辑 | 用户驱动逐批预览，时间线排序 |
+| 📝 | 分批交互编辑 | 用户驱动逐批预览，统一时间线排序 |
+| 🔍 | 密度校验 | 场景类型感知的结构评估，自动建议 |
 
 ## 🚀 快速启动
 
@@ -66,7 +67,7 @@ docker-compose up -d
 
 ```bash
 python -m pytest tests/ -v
-# 90 passed
+# 95 passed
 ```
 
 ## 📁 项目结构
