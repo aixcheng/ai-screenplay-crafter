@@ -11,9 +11,16 @@ def check_scene_density(scene: dict) -> dict:
     suggestions = []
 
     cinematic_weight = scene.get("cinematic_weight", 0.5)
-    dialogues = scene.get("dialogues", [])
-    actions = scene.get("actions", [])
-    transitions = scene.get("transitions", [])
+    # 支持 timeline 格式和旧格式
+    timeline = scene.get("timeline", [])
+    if timeline:
+        dialogues = [t for t in timeline if t.get("type") == "dialogue"]
+        actions = [t for t in timeline if t.get("type") == "action"]
+        transitions = [t for t in timeline if t.get("type") == "transition"]
+    else:
+        dialogues = scene.get("dialogues", [])
+        actions = scene.get("actions", [])
+        transitions = scene.get("transitions", [])
     timeline_count = len(dialogues) + len(actions) + len(transitions)
 
     scene_type = _classify_scene(cinematic_weight, timeline_count)

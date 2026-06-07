@@ -11,13 +11,13 @@ scenes:
     location: "张家祠堂。烛光昏暗，祖先牌位在阴影中若隐若现。"
     time: "深夜。大雪落在瓦片上，簌簌有声。"
     atmosphere: "压抑、肃杀"
-    dialogues:
-      - {char: "char_001", line: "父亲，我该怎么做？", emotion: "迷茫", action: "跪在灵位前", to: "", mode: on_screen}
-      - {char: "char_003", line: "三哥，李四的人到镇上了。", emotion: "急切", action: "推门而入", to: "char_001", mode: on_screen}
-      - {char: "char_001", line: "我知道了。", emotion: "沉静", action: "起身，掩去脆弱", to: "char_003", mode: on_screen}
-    actions:
-      - "张三转身，手按在剑柄上"
-    transition: ""
+    timeline:
+      - {type: action, description: "张三跪在灵位前"}
+      - {type: dialogue, char: "char_001", line: "父亲，我该怎么做？", emotion: "迷茫", action: "跪在灵位前", to: "", mode: on_screen}
+      - {type: action, description: "门外传来脚步声"}
+      - {type: dialogue, char: "char_003", line: "三哥，李四的人到镇上了。", emotion: "急切", action: "推门而入", to: "char_001", mode: on_screen}
+      - {type: dialogue, char: "char_001", line: "我知道了。", emotion: "沉静", action: "起身，掩去脆弱", to: "char_003", mode: on_screen}
+      - {type: transition, description: "从昏暗祠堂到明亮雪地，张三做出了决定"}
 """
 
 
@@ -51,7 +51,8 @@ class TestScreenplayGeneratorBatch:
 
         assert "scenes" in result
         assert len(result["scenes"]) > 0
-        assert "dialogues" in result["scenes"][0]
+        assert "timeline" in result["scenes"][0]
+        assert len(result["scenes"][0]["timeline"]) > 0
 
     @patch("backend.agents.screenplay_generator.ScreenplayGenerator.call")
     def test_generate_batch_has_atmosphere(self, mock_call):

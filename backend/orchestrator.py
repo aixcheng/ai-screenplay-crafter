@@ -232,7 +232,8 @@ class Orchestrator:
 
         all_scenes = []
         for result in batch_results:
-            all_scenes.extend(result.get("scenes", []))
+            for s in result.get("scenes", []):
+                all_scenes.append(_normalize_timeline_scene(s))
 
         play = {
             "play": {
@@ -266,3 +267,28 @@ class Orchestrator:
 
 def _init_prev_batch_state() -> dict:
     return {"completed_arc_events": {}, "last_batch_scenes": []}
+
+
+def _normalize_timeline_scene(scene: dict) -> dict:
+    """将 timeline 格式的场景转换为旧格式(staging/review兼容)，同时保留 timeline"""
+    converted = dict(scene)
+    timeline = scene.get("timeline", [])
+    if not timeline:
+        return converted
+    converted["dialogues"] = [
+        {k: v for k, v in item.items() if k != "type"}
+        for item in timeline if item.get("type") == "dialogue"
+    ]
+    converted["actions"] = [
+        item.get("description", "")
+        for item in timeline if item.get("type") == "action"
+    ]
+    transitions = [
+        item.get("description", "")
+        for item in timeline if item.get("type") == "transition"
+    ]
+    if transitions:
+        converted["transition"] = transitions[0]
+    if len(transitions) > 1:
+        converted["transitions"] = transitions
+    return converted

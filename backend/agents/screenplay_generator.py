@@ -60,20 +60,28 @@ SCREENPLAY_BATCH_PROMPT = """你是一位职业编剧，擅长将小说改编为
 
 ## 输出格式
 
-每个场景以 `---` 分隔，严格 YAML：
+关键：用统一的 timeline 数组输出，按时间先后顺序排列。对白和动作交错，先发生的先写。
 
 scenes:
   - id: "s3_1"
     location: "张家祠堂。烛光昏暗，祖先牌位在阴影中若隐若现。"
     time: "深夜。大雪落在瓦片上，簌簌有声。"
     atmosphere: "压抑、肃杀"
-    dialogues:
-      - {char: "char_001", line: "口语化台词", emotion: "情感", action: "动作描述", to: "char_002", mode: on_screen}
-    actions:
-      - "张三转身，手按在剑柄上"
-    transition: "张三推开祠堂大门走进雪中——从昏暗的室内到明亮的雪地，紧张感随冷空气消散"
+    timeline:
+      - {type: action, description: "张三跪在灵位前，手指在供桌上反复摩挲同一道裂痕"}
+      - {type: dialogue, char: "char_001", line: "父亲，我该怎么做？", emotion: "迷茫", action: "低语", to: "", mode: voice_over}
+      - {type: action, description: "门外传来急促的脚步声，张三迅速抹了把脸"}
+      - {type: dialogue, char: "char_003", line: "三哥！李四的人到镇上了！", emotion: "急切", action: "推门而入，带进一阵冷风", to: "char_001", mode: on_screen}
+      - {type: dialogue, char: "char_001", line: "我知道了。", emotion: "沉静", action: "起身，手按在剑柄上", to: "char_003", mode: on_screen}
+      - {type: action, description: "张三推开祠堂大门，大雪扑面而来"}
+      - {type: transition, description: "从昏暗的祠堂到明亮的雪地，压抑感被冷空气冲散——张三做出了复仇的决定"}
 
-注意：transition 必须包含三要素——空间变化（从哪到哪）、氛围变化（情绪如何转变）、因果联系（为什么此刻转换）。禁止只写"切至"。
+timeline 中每项的 type 必须是 dialogue / action / transition 之一。
+dialogue 项包含: char, line, emotion, action, to, mode
+action 项包含: description（描述当前发生的动作）
+transition 项包含: description（必须含空间变化+氛围变化+因果联系，禁止只写"切至"）
+
+最重要的：timeline 项必须严格按时间先后排列，先发生的事件排在前面。
 
 只输出 YAML，不要 markdown 包裹。"""
 

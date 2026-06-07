@@ -297,46 +297,46 @@ function totalSceneIndex(idx) {
 // 首次加载时从 dialogues + actions + transitions 按序合并
 function getTimeline(scene) {
   if (!scene._timeline) {
-    const timeline = [];
-    const dialogues = scene.dialogues || [];
-    const actions = scene.actions || [];
-    const transitions = scene.transitions || [];
-
-    // 交替插入对白和动作，保持时间线顺序
-    const maxLen = Math.max(dialogues.length, actions.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (i < dialogues.length) {
-        timeline.push({ type: "dialogue", data: { ...dialogues[i] } });
+    // 优先使用 Agent ④ 输出的 timeline 数组（统一顺序）
+    if (scene.timeline && Array.isArray(scene.timeline)) {
+      scene._timeline = scene.timeline.map(item => ({
+        type: item.type || "action",
+        data: item.type === "dialogue"
+          ? { char: item.char || "", line: item.line || "", emotion: item.emotion || "",
+              action: item.action || "", to: item.to || "", mode: item.mode || "on_screen" }
+          : (item.description || ""),
+      }));
+    } else {
+      // 兼容旧格式：从 dialogues + actions 交替构建
+      const timeline = [];
+      const dialogues = scene.dialogues || [];
+      const actions = scene.actions || [];
+      const maxLen = Math.max(dialogues.length, actions.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (i < dialogues.length) timeline.push({ type: "dialogue", data: { ...dialogues[i] } });
+        if (i < actions.length) timeline.push({ type: "action", data: typeof actions[i] === "string" ? actions[i] : (actions[i].description || "") });
       }
-      if (i < actions.length) {
-        timeline.push({ type: "action", data: typeof actions[i] === "string" ? actions[i] : (actions[i].description || "") });
-      }
+      scene._timeline = timeline;
     }
-
-    // 手动添加的转场
-    for (const t of transitions) {
-      timeline.push({ type: "transition", data: typeof t === "string" ? t : (t.description || "") });
-    }
-
-    // 自动插入场景级 transition 字段（Agent ④ 生成）
-    if (scene.transition && typeof scene.transition === "string" && scene.transition.trim()) {
-      // 避免重复：如果已有相同内容的手动转场，跳过
-      const existing = transitions.map(t => typeof t === "string" ? t : t.description);
-      if (!existing.includes(scene.transition.trim())) {
-        timeline.push({ type: "transition", data: scene.transition.trim() });
-      }
-    }
-
-    scene._timeline = timeline;
   }
   return scene._timeline;
 }
 
 function rebuildTimeline(scene) {
-  const timeline = scene._timeline || [];
-  scene.dialogues = timeline.filter(t => t.type === "dialogue").map(t => t.data);
-  scene.actions = timeline.filter(t => t.type === "action").map(t => t.data);
-  scene.transitions = timeline.filter(t => t.type === "transition").map(t => t.data);
+  const tl = scene._timeline || [];
+  // 序列化为 timeline 格式
+  scene.timeline = tl.map(item => {
+    if (item.type === "dialogue") {
+      return { type: "dialogue", ...item.data };
+    } else if (item.type === "transition") {
+      return { type: "transition", description: item.data };
+    }
+    return { type: "action", description: typeof item.data === "string" ? item.data : "" };
+  });
+  // 兼容旧格式
+  scene.dialogues = tl.filter(t => t.type === "dialogue").map(t => t.data);
+  scene.actions = tl.filter(t => t.type === "action").map(t => t.data);
+  scene.transitions = tl.filter(t => t.type === "transition").map(t => t.data);
   delete scene._timeline;
 }
 
