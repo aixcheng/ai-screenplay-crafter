@@ -1,5 +1,5 @@
 # 🎬 AI 剧本制作家（AI Screenplay Crafter）
-
+demo视频在bilibili搜阿片ovo
 > 小说→剧本 AI 辅助创作工具。6 Agent 协作，三阶段 Pipeline，分批预览编辑，用户项目管理。
 
 [![Tests](https://img.shields.io/badge/tests-95%20passed-brightgreen)](tests/)
