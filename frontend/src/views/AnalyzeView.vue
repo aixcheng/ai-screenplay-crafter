@@ -509,19 +509,37 @@ async function downloadReport() {
   }
 }
 
-let pollTimer = null;
+let eventSource = null;
 
 onMounted(async () => {
   store.setTaskId(_tid.value);
   try { await store.fetchPhase1(_tid.value); } catch (e) { /* 忽略 */ }
   await refreshStatus();
-  pollTimer = setInterval(async () => {
-    await store.pollStatus();
-    if (store.status === "COMPLETED") {
-      clearInterval(pollTimer);
-      await refreshStatus();
-    }
-  }, 5000);
+
+  // 使用 SSE 替代轮询
+  eventSource = new EventSource(`/api/status/${_tid.value}/stream`);
+  eventSource.onmessage = async (e) => {
+    try {
+      const payload = JSON.parse(e.data);
+      store.status = payload.status;
+      if (payload.status === "COMPLETED" || payload.status === "FAILED") {
+        eventSource.close();
+        await refreshStatus();
+      }
+    } catch (_) { /* ignore parse errors */ }
+  };
+  eventSource.onerror = () => {
+    // SSE 断开时回退到轮询
+    eventSource?.close();
+    let retries = 0;
+    const fallback = setInterval(async () => {
+      await store.pollStatus();
+      if (store.status === "COMPLETED" || store.status === "FAILED" || ++retries > 30) {
+        clearInterval(fallback);
+        if (store.status === "COMPLETED") await refreshStatus();
+      }
+    }, 5000);
+  };
 });
 
 async function refreshStatus() {
