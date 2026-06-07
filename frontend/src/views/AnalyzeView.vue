@@ -176,7 +176,7 @@
           重新生成本批
         </el-button>
         <el-button type="primary" @click="handleConfirm" :loading="saving">
-          确认，继续下一批
+          {{ isLastBatch ? '确认，完成创作' : '确认，继续下一批' }}
         </el-button>
       </div>
     </div>
@@ -191,10 +191,11 @@
               <el-statistic title="人物数" :value="characters.length" />
               <el-statistic title="质量评分" :value="qualityScore" suffix="/ 10" />
             </div>
-            <div style="display: flex; gap: 16px">
+            <div style="display: flex; gap: 16px; margin-bottom: 16px">
               <el-button type="primary" size="large" @click="downloadYaml">📥 下载剧本 YAML</el-button>
               <el-button size="large" @click="downloadReport">📄 下载评估报告</el-button>
             </div>
+            <el-button size="large" @click="router.push('/projects')">← 返回我的剧本</el-button>
           </div>
         </template>
       </el-result>
@@ -209,10 +210,11 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { useRoute } from "vue-router";
+import { useRouter, useRoute } from "vue-router";
 import { useTaskStore } from "../stores/task";
 import { ElMessage } from "element-plus";
 
+const router = useRouter();
 const route = useRoute();
 const store = useTaskStore();
 
@@ -250,6 +252,7 @@ function itemBorderColor(type) {
 }
 
 const isCompleted = computed(() => store.status === "COMPLETED");
+const isLastBatch = computed(() => currentViewBatch.value === (batchData.value?.total_batches || 0));
 
 const totalScenesCount = computed(() => {
   const batches = batchData.value?.batches || [];
@@ -299,17 +302,29 @@ function getTimeline(scene) {
     const actions = scene.actions || [];
     const transitions = scene.transitions || [];
 
-    // 对话数组：每项 {char, line, emotion, action, to, mode}
-    for (const d of dialogues) {
-      timeline.push({ type: "dialogue", data: { ...d } });
+    // 交替插入对白和动作，保持时间线顺序
+    const maxLen = Math.max(dialogues.length, actions.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (i < dialogues.length) {
+        timeline.push({ type: "dialogue", data: { ...dialogues[i] } });
+      }
+      if (i < actions.length) {
+        timeline.push({ type: "action", data: typeof actions[i] === "string" ? actions[i] : (actions[i].description || "") });
+      }
     }
-    // 动作数组：每项是字符串
-    for (const a of actions) {
-      timeline.push({ type: "action", data: typeof a === "string" ? a : (a.description || "") });
-    }
-    // 转场数组：每项是字符串
+
+    // 手动添加的转场
     for (const t of transitions) {
       timeline.push({ type: "transition", data: typeof t === "string" ? t : (t.description || "") });
+    }
+
+    // 自动插入场景级 transition 字段（Agent ④ 生成）
+    if (scene.transition && typeof scene.transition === "string" && scene.transition.trim()) {
+      // 避免重复：如果已有相同内容的手动转场，跳过
+      const existing = transitions.map(t => typeof t === "string" ? t : t.description);
+      if (!existing.includes(scene.transition.trim())) {
+        timeline.push({ type: "transition", data: scene.transition.trim() });
+      }
     }
 
     scene._timeline = timeline;
@@ -433,23 +448,21 @@ async function handleConfirm() {
   try {
     const resp = await store.saveBatchEdits(currentViewBatch.value, currentBatchScenes.value, _tid.value);
     ElMessage.success("已保存");
-
-    // 后端自动生成了下一批或完成了 Pipeline
     await refreshStatus();
 
-    if (store.status === "COMPLETED") {
-      return;  // 显示完成页面
+    // Pipeline 已完成
+    if (store.status === "COMPLETED" || resp?.next === "completed") {
+      await refreshStatus();
+      return;
     }
 
-    // 如果后端生成了下一批，自动切换
+    // 后端生成了下一批
     const nextBatch = resp?.next_batch;
     if (nextBatch && nextBatch <= (batchData.value?.total_batches || 0)) {
-      // 等待一小段让后端生成完毕
       await new Promise(r => setTimeout(r, 1500));
       await refreshStatus();
       switchBatch(nextBatch);
-    } else if (currentViewBatch.value < (batchData.value?.total_batches || 0)) {
-      switchBatch(currentViewBatch.value + 1);
+      return;
     }
   } catch (e) {
     ElMessage.error("保存失败: " + (e.response?.data?.error || e.message));

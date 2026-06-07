@@ -19,6 +19,8 @@ SCREENPLAY_BATCH_PROMPT = """你是一位职业编剧，擅长将小说改编为
 ### 规则 2: 每场戏至少两个角色对话，dialogue.to 不能为空
 - 至少 2 条对话，来自不同角色
 - 每条 dialogue 的 to 必须填写在场另一个角色的 ID
+- **所有对话的 char 和 to 必须来自 characters_present 列表中的角色**
+- 禁止让不在场的角色说话（off_screen 角色也必须先出现在 characters_present 中）
 
 ### 规则 3: 台词要有动作意图
 利用 dramatic_beat 构建每句台词：
