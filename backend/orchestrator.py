@@ -201,15 +201,26 @@ class Orchestrator:
 
         chapters = split_chapters(novel_text)
 
-        char_extractor = CharacterExtractor()
-        characters_result = char_extractor.extract(novel_text)
-        characters = characters_result.get("characters", [])
+        # Agent ① 和 ② 无依赖，并行启动
+        char_result = [None]
+        scene_result = [None]
 
-        scene_analyzer = SceneAnalyzer()
-        scenes_result = scene_analyzer.analyze(novel_text, chapters)
-        scenes = scenes_result.get("scenes", [])
-        subplots = scenes_result.get("subplots", [])
+        def run_char():
+            char_result[0] = CharacterExtractor().extract(novel_text)
 
+        def run_scene():
+            scene_result[0] = SceneAnalyzer().analyze(novel_text, chapters)
+
+        t1 = threading.Thread(target=run_char)
+        t2 = threading.Thread(target=run_scene)
+        t1.start(); t2.start()
+        t1.join(); t2.join()
+
+        characters = char_result[0].get("characters", [])
+        scenes = scene_result[0].get("scenes", [])
+        subplots = scene_result[0].get("subplots", [])
+
+        # Agent ③ 依赖 ①② 的结果，串行执行
         arc_tracker = ArcTracker()
         arcs_result = arc_tracker.track(novel_text, characters, scenes)
 
@@ -260,12 +271,40 @@ class Orchestrator:
     def _run_staging(self, screenplay_yaml: str) -> str:
         from backend.agents.staging_engine import StagingEngine
         staging = StagingEngine()
-        return staging.inject_staging(screenplay_yaml)
+        # strip 掉对白/动作，只留 scene 结构，省 ~50% staging 输入 tokens
+        stripped = _strip_dialogues_for_staging(screenplay_yaml)
+        return staging.inject_staging(stripped)
 
     def _run_phase3(self, screenplay_yaml: str, phase1_output: dict = None) -> dict:
         from backend.agents.quality_reviewer import QualityReviewer
         reviewer = QualityReviewer()
         return reviewer.review_with_kg(screenplay_yaml, phase1_output)
+
+
+def _strip_dialogues_for_staging(yaml_str: str) -> str:
+    """从剧本 YAML 中移除对白和动作细节，只保留 staging 决策所需的结构字段"""
+    import re
+    # 移除 timeline 块（含所有 dialogue/action/transition 详情）
+    yaml_str = re.sub(
+        r'\n\s*timeline:.*?(?=\n\s{0,4}\w|\n\s{0,4}-|\Z)',
+        '',
+        yaml_str,
+        flags=re.DOTALL,
+    )
+    # 移除旧格式 dialogues 和 actions 列表
+    yaml_str = re.sub(
+        r'\n\s*dialogues:.*?(?=\n\s{0,4}\w|\Z)',
+        '',
+        yaml_str,
+        flags=re.DOTALL,
+    )
+    yaml_str = re.sub(
+        r'\n\s*actions:.*?(?=\n\s{0,4}\w|\Z)',
+        '',
+        yaml_str,
+        flags=re.DOTALL,
+    )
+    return yaml_str
 
 
 def _init_prev_batch_state() -> dict:

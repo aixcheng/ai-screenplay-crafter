@@ -41,18 +41,19 @@ def build_batch_context(
                 last_event = event
 
         if last_event:
+            trigger = last_event.get('trigger', '')
             character_states[char_id] = (
-                f"{char['name']}：当前状态「{last_event.get('after_state', '')}」"
-                f"（触发：{last_event.get('trigger', '无')}）"
+                f"[{char['name']}] {last_event.get('after_state', '')}"
+                + (f" ∵{trigger}" if trigger else "")
             )
         elif char_arcs:
             character_states[char_id] = (
-                f"{char['name']}：初始状态「{char_arcs[0].get('before_state', '')}」"
+                f"[{char['name']}] {char_arcs[0].get('before_state', '')}"
             )
         else:
-            character_states[char_id] = f"{char['name']}：{char.get('active_goal', '')}"
+            character_states[char_id] = f"[{char['name']}] {char.get('active_goal', '')}"
 
-    # 2. 未解决冲突
+    # 2. 未解决冲突（仅保留有赌注的）
     pending_conflicts = []
     batch_scene_ids = {s["id"] for s in batch_scenes}
     for scene in all_scenes:
@@ -62,15 +63,14 @@ def build_batch_context(
         stakes = conflict.get("stakes", "")
         if stakes:
             pending_conflicts.append(
-                f"{scene['id']}: {conflict.get('description', '')}（赌注：{stakes}）"
+                f"[{scene['id']}] {conflict.get('description', '')} |{stakes}"
             )
 
     # 3. 活跃道具/线索
     active_props = []
     for motif in motifs:
         active_props.append(
-            f"{motif.get('name', '')}（{motif.get('type', '')}）："
-            f"{', '.join(motif.get('occurrences', []))}"
+            f"{motif.get('name', '')}: {', '.join(motif.get('occurrences', []))}"
         )
 
     # 4. 人物关系紧张度

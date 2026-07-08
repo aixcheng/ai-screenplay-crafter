@@ -5,92 +5,34 @@ from backend.utils.batch_context import build_batch_context
 import yaml
 
 
-SCREENPLAY_BATCH_PROMPT = """你是一位职业编剧，擅长将小说改编为剧本。
+SCREENPLAY_BATCH_PROMPT = """你是一位职业编剧。为每场戏生成高质量剧本。
 
-你的任务：为一批场景生成高质量对话——你拿到的不是摘要，而是每场戏的完整原文段落和戏剧节拍分析。
+## 核心铁律
 
-## 核心铁律（违反任一条即不合格）
+1. **忠实原文**: 从 original_text 提取实际对话改编为口语化台词(≤25字)，禁止编造剧情，禁止把叙述句当台词
+2. **角色互动**: 每场≥2角色≥2回合对话(A→B→A)，to字段必须填在场角色ID，禁止让不在场角色说话
+3. **动作意图**: 每句台词有明确意图(要求/拒绝/试探/威胁/恳求)，利用dramatic_beat构建，禁止信息播报
+4. **画面感**: 从原文提取感官细节(光/声/气味)，禁止功能标签(location:"祠堂"→"张家祠堂，烛光昏暗")
 
-### 规则 1: 严禁旁白当台词
-从 original_text 中提取实际对话，改编为口语化台词。绝不能把叙述句复制进 line。
-- 错误: line: "大姑夫说我是扫把星"
-- 正确: 大姑夫: "你们家那个破落户，借了拿什么还？"
-
-### 规则 2: 每场戏至少两个角色对话，dialogue.to 不能为空
-- 至少 2 条对话，来自不同角色
-- 每条 dialogue 的 to 必须填写在场另一个角色的 ID
-- **所有对话的 char 和 to 必须来自 characters_present 列表中的角色**
-- 禁止让不在场的角色说话（off_screen 角色也必须先出现在 characters_present 中）
-
-### 规则 3: 台词要有动作意图
-利用 dramatic_beat 构建每句台词：
-- 角色"想要什么"→"说什么话去得到它"
-- 台词包含：要求/拒绝/试探/威胁/恳求/嘲讽/回避
-- 禁止解释性台词和信息播报
-
-### 规则 3.5: 利用场景冲突弧线(scene_arc)
-每场戏按照 tension→escalation→climax→release 四节拍展开：
-- 对话从低紧张度开始，逐步升级到顶点，然后收束
-- 同一对角色至少2个回合的深入互动（A→B→A才算互动）
-- 每个节拍至少对应1组对话或1个关键动作
-
-### 规则 3.6: 显化暗线对话(implicit_dialogue_opportunities)
-原文中用叙述转述的对话空间，必须展开为真实对话：
-- "大姑夫说我是扫把星"→ 写出完整的借钱/争执/塞钱对话链
-- 标注了对话机会的地方，至少写3组对话覆盖该互动
-- 展开时保持角色性格一致，不添加原文没有的剧情转折
-
-### 规则 4: 台词口语化
-- 短句为主，每句≤25字
-- 用口语词（"啥""咋""吧""啊""嘛"等）
-
-### 规则 5: 场景描述要有画面感
-从原文中提取画面细节（烛光、雪、脚步声、气味），不是功能标签。
-- 错误: location: "祠堂" / time: "深夜"
-- 正确: location: "张家祠堂，烛光昏暗，祖先牌位在阴影中" / atmosphere: "压抑、肃杀"
-
-### 规则 6: 忠实于原文
-- 禁止编造原文中不存在的剧情
-- 人物名使用输入数据中的真实名称
-
-## 质量要求
-- 重场戏（原文>2000字）：至少 6-8 组对话
-- 过场戏（原文<1000字）：至少 3-4 组对话
-- 每组对话必须包含：char, line（口语化台词）, emotion, action, to, mode
+## 展开策略
+- 按scene_arc四节拍(tension→escalation→climax→release)组织对话，每节拍≥1组对话或关键动作
+- 展开implicit_dialogue_opportunities中标注的暗线对话(叙述转述→完整对话链)
+- 重场戏≥6组对话，过场戏≥3组
 
 ## 输出格式
+YAML，用timeline数组按时间排序输出，type=dialogue|action|transition:
+- dialogue: {char, line, emotion, action, to, mode:on_screen|voice_over|off_screen}
+- action: {description}
+- transition: {description(须含空间变化+氛围变化+因果联系)}
 
-关键：用统一的 timeline 数组输出，按时间先后顺序排列。对白和动作交错，先发生的先写。
-
-scenes:
-  - id: "s3_1"
-    location: "张家祠堂。烛光昏暗，祖先牌位在阴影中若隐若现。"
-    time: "深夜。大雪落在瓦片上，簌簌有声。"
-    atmosphere: "压抑、肃杀"
-    timeline:
-      - {type: action, description: "张三跪在灵位前，手指在供桌上反复摩挲同一道裂痕"}
-      - {type: dialogue, char: "char_001", line: "父亲，我该怎么做？", emotion: "迷茫", action: "低语", to: "", mode: voice_over}
-      - {type: action, description: "门外传来急促的脚步声，张三迅速抹了把脸"}
-      - {type: dialogue, char: "char_003", line: "三哥！李四的人到镇上了！", emotion: "急切", action: "推门而入，带进一阵冷风", to: "char_001", mode: on_screen}
-      - {type: dialogue, char: "char_001", line: "我知道了。", emotion: "沉静", action: "起身，手按在剑柄上", to: "char_003", mode: on_screen}
-      - {type: action, description: "张三推开祠堂大门，大雪扑面而来"}
-      - {type: transition, description: "从昏暗的祠堂到明亮的雪地，压抑感被冷空气冲散——张三做出了复仇的决定"}
-
-timeline 中每项的 type 必须是 dialogue / action / transition 之一。
-dialogue 项包含: char, line, emotion, action, to, mode
-action 项包含: description（描述当前发生的动作）
-transition 项包含: description（必须含空间变化+氛围变化+因果联系，禁止只写"切至"）
-
-最重要的：timeline 项必须严格按时间先后排列，先发生的事件排在前面。
-
-只输出 YAML，不要 markdown 包裹。"""
+只输出YAML，不要markdown包裹。"""
 
 
 class ScreenplayGenerator(AgentBase):
     """Agent ④: 将分析数据 + 原文素材转化为剧本对话"""
 
     def __init__(self):
-        super().__init__("ScreenplayGenerator", 0.5)
+        super().__init__("ScreenplayGenerator", 0.5, Config.LLM_MAX_TOKENS_GENERATION)
 
     def generate_batch(self, batch_scenes: list[dict], phase1_output: dict,
                        prev_batch_state: dict = None,
@@ -200,8 +142,19 @@ def _format_characters(characters: list[dict]) -> str:
 
 
 def _format_scene_input(scene: dict) -> str:
-    """格式化单个场景的输入"""
+    """格式化单个场景的输入，original_text 按场景权重自适应截断"""
     beat = scene.get("dramatic_beat", {})
+    # 自适应截断：重场戏保留更多原文，过场戏大幅裁剪
+    weight = scene.get("cinematic_weight", 0.5)
+    if weight >= 0.7:
+        max_orig = 4000
+    elif weight >= 0.3:
+        max_orig = 2000
+    else:
+        max_orig = 800
+    original = scene.get("original_text", "") or scene.get("_chapter_text", "")
+    if isinstance(original, str) and len(original) > max_orig:
+        original = original[:max_orig] + "\n...[已截断]"
     return f"""
 ### 场景 {scene.get('id', '')}
 - 地点: {scene.get('location', '')}
@@ -211,7 +164,7 @@ def _format_scene_input(scene: dict) -> str:
 - 赌注: {scene.get('conflict', {}).get('stakes', '')}
 
 <original_text>
-{scene.get('original_text', '')}
+{original}
 </original_text>
 
 <dramatic_beat>

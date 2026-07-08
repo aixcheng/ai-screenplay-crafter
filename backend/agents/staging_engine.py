@@ -36,7 +36,7 @@ class StagingEngine(AgentBase):
     """Agent ⑤: 为剧本注入空间调度信息"""
 
     def __init__(self):
-        super().__init__("StagingEngine", Config.LLM_TEMPERATURE_GENERATION)
+        super().__init__("StagingEngine", Config.LLM_TEMPERATURE_GENERATION, Config.LLM_MAX_TOKENS_GENERATION)
 
     def inject_staging(self, screenplay_yaml: str) -> str:
         """接收剧本 YAML，返回注入 staging 字段的版本"""

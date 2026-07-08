@@ -40,7 +40,7 @@ class QualityReviewer(AgentBase):
     """Agent ⑥: 终审校验 + 5 维评分"""
 
     def __init__(self):
-        super().__init__("QualityReviewer", Config.LLM_TEMPERATURE_REVIEW)
+        super().__init__("QualityReviewer", Config.LLM_TEMPERATURE_REVIEW, Config.LLM_MAX_TOKENS_GENERATION)
 
     def review(self, screenplay_yaml: str) -> dict:
         """运行 LLM 评审"""
