@@ -9,9 +9,11 @@ from backend.config import Config
 class AgentBase:
     """所有 6 个 Agent 的基类"""
 
-    def __init__(self, agent_name: str, temperature: float = None):
+    def __init__(self, agent_name: str, temperature: float = None,
+                 max_tokens: int = None):
         self.name = agent_name
         self.temperature = temperature or Config.LLM_TEMPERATURE_ANALYSIS
+        self.max_tokens = max_tokens or Config.LLM_MAX_TOKENS_ANALYSIS
         self.client = OpenAI(
             api_key=Config.DEEPSEEK_API_KEY,
             base_url=Config.DEEPSEEK_BASE_URL,
@@ -35,7 +37,7 @@ class AgentBase:
                     "model": Config.DEEPSEEK_MODEL,
                     "messages": messages,
                     "temperature": self.temperature,
-                    "max_tokens": 8192,
+                    "max_tokens": self.max_tokens,
                 }
                 if response_format:
                     kwargs["response_format"] = response_format

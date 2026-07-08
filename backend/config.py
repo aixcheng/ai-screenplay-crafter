@@ -22,3 +22,5 @@ class Config:
     LLM_TEMPERATURE_GENERATION = 0.7 # Phase 2: moderate creativity
     LLM_TEMPERATURE_REVIEW = 0.2     # Phase 3: low creativity, high consistency
     BATCH_MAX_CHARS = 20000  # 每批最大字符数，可按模型 context 大小调节
+    LLM_MAX_TOKENS_ANALYSIS = 4096    # Phase 1: 分析类输出少
+    LLM_MAX_TOKENS_GENERATION = 8192  # Phase 2/3: 生成类输出多

@@ -54,11 +54,21 @@ class CharacterExtractor(AgentBase):
 
         all_characters = {}
         for i, chunk in enumerate(chunks):
-            chunk_prompt = (
-                f"以下是小说第 {i+1}/{len(chunks)} 段内容。"
-                f"请提取其中出现的人物：\n\n{chunk}"
-            )
-            raw = self.call(CHARACTER_EXTRACTOR_PROMPT, chunk_prompt)
+            if i == 0:
+                system_prompt = CHARACTER_EXTRACTOR_PROMPT
+            else:
+                # 后续 chunk 用精简 prompt，省 ~900 tokens/chunk
+                system_prompt = (
+                    "继续提取人物。输出 JSON: {\"characters\": [{"
+                    "\"id\":\"char_NNN\",\"name\":\"\",\"aliases\":[],"
+                    "\"role\":\"protagonist|antagonist|supporting|cameo\","
+                    "\"active_goal\":\"\",\"goal_established_in\":0,"
+                    "\"traits\":[],\"pov_chapters\":[],"
+                    "\"internal_monologue_flag\":\"heavy|moderate|light|none\","
+                    "\"relationships\":[{\"target\":\"\",\"type\":\"\",\"intimacy\":0}]}]}"
+                )
+            chunk_prompt = f"第 {i+1}/{len(chunks)} 段：\n\n{chunk}"
+            raw = self.call(system_prompt, chunk_prompt)
             result = self.parse_json_output(raw, self.name)
 
             for char in result.get("characters", []):
