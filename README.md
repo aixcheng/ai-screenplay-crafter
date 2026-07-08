@@ -42,6 +42,7 @@ demo视频在bilibili搜阿片ovo,视频链接:【ai剧本制作家】https://ww
 | 📊 | 7维质量评分 | LLM-as-Judge 自动评估 |
 | 📝 | 分批交互编辑 | 用户驱动逐批预览，统一时间线排序 |
 | 🔍 | 密度校验 | 场景类型感知的结构评估，自动建议 |
+| ⚡ | Token 优化 | 指令精简/智能截断/并行化，LLM开销降低40-55% |
 
 ## 🚀 快速启动
 
@@ -97,7 +98,9 @@ backend/
 ├── orchestrator.py  # Pipeline 编排（用户驱动批次）
 └── utils/
     ├── batch_builder.py   # 动态分批算法
-    └── batch_context.py   # 跨场景一致性上下文
+    ├── batch_context.py   # 跨场景一致性上下文
+    ├── rate_limit.py      # API 速率限制
+    └── density_checker.py # 场景密度校验
 
 frontend/src/
 ├── views/
@@ -136,6 +139,7 @@ frontend/src/
 | `/api/ping` | GET | 健康检查 |
 | `/api/analyze` | POST | 提交小说，启动 Pipeline |
 | `/api/status/<id>` | GET | 查询进度（含分批状态） |
+| `/api/status/<id>/stream` | GET | SSE 实时推送任务状态 |
 | `/api/batch/<id>/<n>` | GET | 获取第 N 批场景 |
 | `/api/batch/<id>/<n>` | PUT | 保存编辑 + 推进下一批 |
 | `/api/batch/<id>/<n>/regenerate` | POST | 重新生成当前批 |
